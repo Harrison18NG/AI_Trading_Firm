@@ -234,6 +234,7 @@ def run_performance(mock=False, save=True):
            "scorecard": card, "slippage": slip, "curve": curve}
     if save:
         save_idea_scores(scores)
+        save_idea_outcomes(performance.horizon_outcomes(ideas, bars))
         refresh_tickers({i["ticker"] for i in ideas}, mock)
         out_dir = config.BASE_DIR / "reports"
         out_dir.mkdir(exist_ok=True)
@@ -268,6 +269,128 @@ def save_idea_scores(scores):
                      "alpha_pct=excluded.alpha_pct, beat_spy=excluded.beat_spy", rows)
     conn.commit()
     return len(rows)
+
+
+OUTCOME_COLS = ["entry_date", "pre5_pct"] + [f"{k}_{h}" for h in performance.HORIZONS for k in ("ret", "spy", "alpha")]
+
+
+def save_idea_outcomes(out):
+    """Store fixed-horizon results (5/20/60 trading days) per idea, for the Insights page. NULL = too young."""
+    if out is None or out.empty:
+        return 0
+    conn = db.connect()
+    now = db.now_utc()
+    rows = []
+    for r in out.to_dict("records"):
+        vals = [None if (v is None or (isinstance(v, float) and v != v)) else v for v in (r.get(c) for c in OUTCOME_COLS)]
+        rows.append((int(r["idea_id"]), now, *vals))
+    cols = ", ".join(OUTCOME_COLS)
+    upd = ", ".join(f"{c}=excluded.{c}" for c in ["scored_at"] + OUTCOME_COLS)
+    conn.executemany(f"INSERT INTO idea_outcomes (idea_id, scored_at, {cols}) VALUES ({', '.join('?' * (len(OUTCOME_COLS) + 2))}) "
+                     f"ON CONFLICT(idea_id) DO UPDATE SET {upd}", rows)
+    conn.commit()
+    return len(rows)
+
+
+def compute_outcomes(mock=False):
+    """Fetch prices and (re)compute the 5/20/60-day outcome of every idea in this mode. Plain code, no AI."""
+    require_keys(mock)
+    conn = db.connect()
+    ideas = [dict(r) for r in conn.execute(
+        "SELECT i.* FROM ideas i JOIN runs r ON r.id = i.run_id WHERE r.mock = ? ORDER BY i.id", (int(mock),))]
+    if not ideas:
+        return 0
+    oldest = min(i["created_at"][:10] for i in ideas)
+    bars = performance.load_bars({i["ticker"] for i in ideas}, (pd.Timestamp(oldest) - pd.Timedelta(days=14)).date(),
+                                 mock=mock)
+    return save_idea_outcomes(performance.horizon_outcomes(ideas, bars))
+
+
+def insights_data(mock=False, demo=None):
+    """One row per idea with its decision fields and stored outcomes. demo=True (default in mock mode) returns the
+    labelled synthetic history instead, never written to firm.db."""
+    from analytics import demo as demo_data
+
+    if demo if demo is not None else mock:
+        return demo_data.history(), demo_data.EQUITY
+    q = ("SELECT i.id AS idea_id, i.created_at, i.ticker, i.action, i.conviction, COALESCE(i.source, 'research') AS source, "
+         "i.status, i.decision_note, i.decided_at, COALESCE(i.override_rules, 0) AS override_rules, i.req_qty, i.req_value, "
+         "i.req_pct, i.entry_price, i.risk_price, i.fill_price, i.filled_at, i.qty, "
+         "CASE WHEN json_valid(rr.raw_output) THEN json_extract(rr.raw_output, '$.equity') END AS equity_at_idea, "
+         "o.scored_at AS outcomes_at, " + ", ".join(f"o.{c}" for c in OUTCOME_COLS) + " "
+         "FROM ideas i JOIN runs r ON r.id = i.run_id LEFT JOIN runs rr ON rr.id = i.risk_run_id "
+         "LEFT JOIN idea_outcomes o ON o.idea_id = i.id WHERE r.mock = ? ORDER BY i.id")
+    df = pd.read_sql_query(q, db.connect(), params=(int(mock),))
+    df["data_label"] = "paper trading data" if not mock else "mock data"
+    equity = None
+    need = (df["source"] == "manual") & df["req_pct"].isna() & (df["req_value"].notna() | df["req_qty"].notna()) \
+        & df["equity_at_idea"].isna()
+    if need.any():      # only then: sizing needs today's equity as a fallback
+        try:
+            equity = pf.get_portfolio(mock=mock).equity
+        except Exception:
+            pass
+    return df, equity
+
+
+def insights(mock=False, demo=None):
+    """Calibration (is the AI's conviction meaningful?) and the decision coach (my habits), at every horizon."""
+    from analytics import calibration as cal
+    from analytics import coach
+
+    df, equity = insights_data(mock, demo)
+    calib = cal.calibrate(df, performance.HORIZONS)
+    coach_out = {}
+    for h in performance.HORIZONS:
+        f = coach.findings(df, h, equity)
+        coach_out[h] = {"findings": f, "tips": coach.tips(f, calib[h])}
+    is_demo = bool(demo if demo is not None else mock)
+    stamp = df["outcomes_at"].dropna().max() if "outcomes_at" in df and df["outcomes_at"].notna().any() else None
+    return {"demo": is_demo, "label": df["data_label"].iloc[0] if len(df) else ("SYNTHETIC DEMO DATA" if is_demo else
+                                                                                  "paper trading data"),
+            "n_ideas": len(df), "n_with_outcomes": int(df["alpha_5"].notna().sum()) if "alpha_5" in df else 0,
+            "outcomes_at": stamp, "calibration": calib, "coach": coach_out, "horizons": performance.HORIZONS}
+
+
+def insights_table(ins):
+    """Calibration and coach results in one long table (for CSV / Power BI)."""
+    label, rows = ins["label"], []
+    for h, by_src in ins["calibration"].items():
+        for src, res in by_src.items():
+            s = res["summary"]
+            for metric in ("hit_rate_%", "implied_%", "rho", "p", "brier", "skill"):
+                rows.append({"section": "calibration", "source": src, "horizon_days": h, "conviction": "all",
+                             "metric": metric, "value": s.get(metric), "n": s["n"], "ci_low": None, "ci_high": None,
+                             "finding": s["verdict"] if metric == "hit_rate_%" else None})
+            for lv in res["levels"].to_dict("records"):
+                rows.append({"section": "calibration", "source": src, "horizon_days": h, "conviction": lv["conviction"],
+                             "metric": "hit_rate_%", "value": lv["hit_rate_%"], "n": lv["n"],
+                             "ci_low": lv["hit_lo_%"], "ci_high": lv["hit_hi_%"], "finding": None})
+                rows.append({"section": "calibration", "source": src, "horizon_days": h, "conviction": lv["conviction"],
+                             "metric": "avg_alpha_%", "value": lv["avg_alpha_%"], "n": lv["n"],
+                             "ci_low": lv["alpha_lo_%"], "ci_high": lv["alpha_hi_%"], "finding": None})
+    for h, c in ins["coach"].items():
+        for f in c["findings"]:
+            lo, hi = f["ci"]
+            rows.append({"section": "coach", "source": f["title"], "horizon_days": h, "conviction": "all",
+                         "metric": f["key"], "value": f["value"], "n": f["n"], "ci_low": lo, "ci_high": hi,
+                         "finding": f"[{f['confidence']} confidence] {f['finding']}"})
+        for t in c["tips"]:
+            rows.append({"section": "coach_tip", "source": t["key"], "horizon_days": h, "conviction": "all",
+                         "metric": "tip", "value": None, "n": t["n"], "ci_low": None, "ci_high": None,
+                         "finding": t["tip"]})
+    df = pd.DataFrame(rows)
+    df["data_label"] = label
+    return df
+
+
+def export_insights(ins):
+    """Write reports/insights_<date>.csv. Returns the path."""
+    out_dir = config.BASE_DIR / "reports"
+    out_dir.mkdir(exist_ok=True)
+    path = out_dir / f"insights_{'demo_' if ins['demo'] else ''}{db.now_utc()[:10]}.csv"
+    insights_table(ins).to_csv(path, index=False)
+    return path
 
 
 def refresh_tickers(tickers=None, mock=False, max_age_days=7):

@@ -81,6 +81,12 @@ def performance(mock):
     return svc.run_performance(mock)
 
 
+@st.cache_data(ttl=600, show_spinner="Computing calibration and coaching statistics...")
+@_stamped("insights")
+def insights(mock, demo):
+    return svc.insights(mock, demo)
+
+
 @st.cache_data(ttl=600, show_spinner="Loading the watchlist...")
 @_stamped("overview")
 def overview(mock, tickers):

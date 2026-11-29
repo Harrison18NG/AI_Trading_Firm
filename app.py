@@ -14,6 +14,7 @@ import config
 import learn
 from ui import brief, common, header, market_pulse, pages, workspace
 from ui import ask as ask_ui
+from ui import insights as insights_ui
 from ui import learn as learn_ui
 from ui import theme as T
 
@@ -35,6 +36,7 @@ nav = {
     "Portfolio": [
         st.Page(pages.portfolio, title="Portfolio", icon=":material/account_balance_wallet:", url_path="portfolio"),
         st.Page(pages.performance, title="Performance", icon=":material/monitoring:", url_path="performance"),
+        st.Page(insights_ui.page, title="Insights", icon=":material/psychology:", url_path="insights"),
     ],
     "Records": [
         st.Page(pages.reports, title="Reports", icon=":material/description:", url_path="reports"),

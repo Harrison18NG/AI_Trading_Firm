@@ -81,6 +81,16 @@ CREATE TABLE IF NOT EXISTS idea_scores (      -- latest Performance scoring of e
     beat_spy  INTEGER                        -- 1 if ret_pct > spy_pct
 );
 
+CREATE TABLE IF NOT EXISTS idea_outcomes (    -- fixed-horizon results (Insights): NULL = idea too young for it
+    idea_id    INTEGER PRIMARY KEY REFERENCES ideas(id),
+    scored_at  TEXT NOT NULL,
+    entry_date TEXT,                         -- date of the last close before the idea (the entry bar)
+    pre5_pct   REAL,                         -- the stock's 5-trading-day return before entry
+    ret_5 REAL, spy_5 REAL, alpha_5 REAL,    -- after 5 trading days (SELL ideas: positive if price fell)
+    ret_20 REAL, spy_20 REAL, alpha_20 REAL,
+    ret_60 REAL, spy_60 REAL, alpha_60 REAL
+);
+
 CREATE TABLE IF NOT EXISTS model_prices (     -- US$ per million tokens, synced from config.MODEL_PRICES
     model        TEXT PRIMARY KEY,
     input_per_m  REAL NOT NULL,
@@ -98,7 +108,7 @@ CREATE TABLE IF NOT EXISTS ask_feedback (     -- thumbs up/down on 'Ask your dat
 
 # Analysis views for 'Ask your data' and Power BI (business-friendly, documented in analytics/schema.md).
 # Recreated only when VIEWS_VERSION changes (stored in app_settings), never on every connect.
-VIEWS_VERSION = "ask-v1"
+VIEWS_VERSION = "ask-v2"
 VIEWS = """
 DROP VIEW IF EXISTS v_ideas;
 CREATE VIEW v_ideas AS
@@ -142,6 +152,18 @@ FROM v_ideas WHERE my_decision IS NOT NULL;
 DROP VIEW IF EXISTS v_idea_results;
 CREATE VIEW v_idea_results AS
 SELECT * FROM v_ideas WHERE ret_pct IS NOT NULL;
+
+DROP VIEW IF EXISTS v_idea_horizons;
+CREATE VIEW v_idea_horizons AS
+SELECT v.idea_id, v.mock, v.created_date, v.ticker, v.sector, v.action, v.conviction, v.source, v.origin, v.status,
+       v.my_decision, o.entry_date, o.pre5_pct, h.horizon_days, h.ret_pct, h.spy_pct, h.alpha_pct,
+       CASE WHEN h.alpha_pct IS NULL THEN NULL WHEN h.alpha_pct > 0 THEN 1 ELSE 0 END AS hit
+FROM v_ideas v
+JOIN idea_outcomes o ON o.idea_id = v.idea_id
+JOIN (SELECT idea_id, 5 AS horizon_days, ret_5 AS ret_pct, spy_5 AS spy_pct, alpha_5 AS alpha_pct FROM idea_outcomes
+      UNION ALL SELECT idea_id, 20, ret_20, spy_20, alpha_20 FROM idea_outcomes
+      UNION ALL SELECT idea_id, 60, ret_60, spy_60, alpha_60 FROM idea_outcomes) h ON h.idea_id = v.idea_id
+WHERE h.alpha_pct IS NOT NULL;
 
 DROP VIEW IF EXISTS v_ai_costs;
 CREATE VIEW v_ai_costs AS

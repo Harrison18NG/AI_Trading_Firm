@@ -15,7 +15,7 @@ mock mode). The terminal commands below still work and run exactly the same code
 ## The control room
 
 **Navigation** is along the top: **Desk** (Morning brief · Market pulse · Watchlist · Workspace · Approvals),
-**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log · Ask your data), **Learn** (Learn · Glossary · Ask the
+**Portfolio** (Portfolio · Performance · Insights), **Records** (Reports · Ideas log · Ask your data), **Learn** (Learn · Glossary · Ask the
 tutor · Missions), **Setup** (Settings).
 
 **The header** sits on every page:
@@ -69,6 +69,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
 | Bull vs Bear debate (debaters + judge, code fact check) | ✅ built |
 | Learning space (36 lessons, quizzes, glossary, tutor, missions, Beginner mode) | ✅ built |
 | Ask your data (plain English -> read-only SQL, chart, table) | ✅ built, eval 25/25 |
+| Insights: calibration + decision coach (5/20/60-day outcomes) | ✅ built, no AI |
 
 ## Setup (Windows + PyCharm)
 
@@ -96,6 +97,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
    python main.py research-pack NVDA  # peers, earnings, technicals, ownership (free, no AI)
    python main.py debate NVDA  # Bull vs Bear debate + judge (~US$0.05; --rounds 2 for a second round)
    python main.py ask "Which sector made the most money?"  # Ask your data (~US$0.0002 per question)
+   python main.py insights   # is the AI overconfident? your habits (free, no AI; --horizon 5|20|60, --recalc, --demo)
    python main.py ideas      # see the log
    python main.py rules      # see the current risk rules
    ```
@@ -168,6 +170,64 @@ Run it after the US close (from about 5am Perth time).
 - Groups answer the supervisor questions: Does Research beat the market? Does higher conviction do better?
   Did Risk's rejections avoid losers? Did **my** approvals beat my rejections? How much slippage on fills?
 - Small samples mean little: wait for 20-30+ scored ideas before drawing conclusions.
+- Performance also stores each idea's result at **fixed horizons** (5, 20 and 60 trading days) in `idea_outcomes`,
+  for the Insights page below.
+
+## Insights: is the AI overconfident?
+
+**Portfolio › Insights**, or `python main.py insights` (add `--mock` for the synthetic demo). Plain statistics in
+code: no AI and no cost. It answers two questions honestly, and always shows how many ideas each answer rests on.
+
+**Outcomes.** Every idea is measured 5, 20 and 60 trading days after it was made: the stock's return from the last
+close before the idea, minus SPY over the same days (alpha), sign-flipped for SELL ideas. A **hit** = alpha > 0.
+Only prices up to that day are used, so later prices can't leak in. An idea too young for a horizon is left out of
+it; it is never counted as a miss. Results are saved by Performance (or **Recalculate outcomes** on the page).
+
+**1. Calibration: is the AI's conviction meaningful?** For each source (all AI, Research, Analyst quick note,
+Analyst debate, my own ideas) and horizon:
+- Each conviction level is treated as a promise. The map lives in one dict, `analytics/calibration.IMPLIED`:
+  1/5 = 45%, 2/5 = 50%, 3/5 = 55%, 4/5 = 62% and 5/5 = 70% chance of beating SPY.
+- For each level: hit rate with a **90% Wilson interval**, and mean alpha with a **90% bootstrap interval**
+  (2,000 resamples, fixed seed).
+- **Spearman rank correlation** between conviction and alpha, with its p-value and n. It answers: do higher
+  convictions actually do better?
+- **Brier score** of the implied probabilities, against the 0.25 you'd get by always saying 50%.
+- **A plain-English verdict**, only once a group has **20+ ideas**. Before that it says "collecting data (n/20)".
+  Examples: "Conviction is not informative so far (rho 0.02, p 0.87, n=75)"; "Overconfident: 5/5 ideas hit 50% vs
+  70% implied (n=22)".
+- **Charts:**
+  - a reliability chart: implied vs actual hit rate, with the diagonal for perfect calibration, dot size = n and
+    error bars = the 90% range;
+  - hit rate by conviction for each source. Bars from fewer than 5 ideas are hidden.
+
+**2. Decision coach: my habits.** Each finding shows its n and a confidence label: low, medium or high. For
+comparisons, the smaller group decides the label. When the 90% range includes zero, the finding says so.
+- **Approval value**: alpha of the ideas I approved vs the ones I rejected (and the difference, with an interval).
+- **Rule overrides**: trades where I let my own idea exceed the risk rules vs normal trades.
+- **My ideas vs AI ideas**: hit rate and alpha side by side.
+- **Chasing**: do I approve, or submit, more often after a stock rose more than 5% in 5 days, and how did those
+  trades do?
+- **Holding** (needs closed trades): buys are paired with later sells, first in first out. It compares days held
+  and return for winners vs losers (the disposition effect).
+- **Sizing**: does the size I ask for (as % of equity) rise with my conviction?
+- **Notes**: share of decisions with a written note, and whether noted decisions did differently.
+- **3 coach tips** are built by code from the strongest findings that have enough data, each linked to a lesson.
+  They are education, not advice. If fewer findings qualify, it shows fewer tips.
+
+**Synthetic demo.** Mock mode, `--mock` and the **Show synthetic demo** toggle all use a seeded, made-up history
+of 200 ideas over 6 months (`analytics/demo.py`). It has realistic noise and some faults built in, such as
+overconfident 5/5 ideas, chasing and holding losers, so every chart and verdict can be seen. It is labelled
+**SYNTHETIC DEMO DATA** everywhere and is never written to `firm.db`.
+
+**Export.**
+- Every run of `insights` writes `reports/insights_<date>.csv` (`insights_demo_<date>.csv` for the demo). The page
+  has a download button and "Save to reports/".
+- The CSV is one long table: section, source, horizon_days, conviction, metric, value, n, ci_low, ci_high, finding
+  and data_label. It is ready for Power BI.
+- For SQL and Power BI there is also the `v_idea_horizons` view: one row per idea and horizon, with a `hit` column.
+
+**Read it carefully.** With a handful of ideas, nothing here means much, and the page says so. Calibration
+needs months of history before 5/5 vs 3/5 can be told apart from luck.
 
 ## Workspace (one ticker, everything about it)
 

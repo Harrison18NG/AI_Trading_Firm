@@ -291,6 +291,60 @@ def ask_chart(df, spec, height=HEIGHT["md"]):
     return fig
 
 
+def reliability_chart(levels, label, height=HEIGHT["md"]):
+    """Calibration: implied probability (x) vs actual hit rate (y), both in %, one shared scale.
+    Diagonal = perfect calibration; dot size = number of ideas; error bars = 90% Wilson interval."""
+    p = _c()
+    d = levels[levels["n"] > 0]
+    fig = go.Figure()
+    fig.add_trace(go.Scatter(x=[40, 75], y=[40, 75], mode="lines", name="Perfect calibration",
+                             line=dict(color=p["muted"], width=1, dash="dash"), hoverinfo="skip"))
+    if not d.empty:
+        nmax = max(d["n"].max(), 1)
+        fig.add_trace(go.Scatter(
+            x=d["implied_%"], y=d["hit_rate_%"], mode="markers+text", name=label,
+            text=[f"{int(c)}/5" for c in d["conviction"]], textposition="middle right",
+            textfont=dict(color=p["muted"], size=11, family=MONO),
+            marker=dict(color=p["accent"], size=[10 + 26 * (n / nmax) ** 0.5 for n in d["n"]],
+                        line=dict(color=p["panel"], width=1), opacity=0.9),
+            error_y=dict(type="data", symmetric=False, array=d["hit_hi_%"] - d["hit_rate_%"],
+                         arrayminus=d["hit_rate_%"] - d["hit_lo_%"], color=p["muted"], thickness=1.2, width=4),
+            customdata=list(zip(d["conviction"], d["n"], d["hit_lo_%"], d["hit_hi_%"])),
+            hovertemplate=("Conviction %{customdata[0]}/5 · n=%{customdata[1]}<br>Implied %{x:.0f}% · actual "
+                           "%{y:.0f}%<br>90% range %{customdata[2]:.0f}–%{customdata[3]:.0f}%<extra></extra>")))
+    _style(fig, height)
+    fig.update_layout(hovermode="closest", margin=dict(l=8, r=8, t=28, b=8))
+    fig.update_xaxes(title_text="Implied probability of beating SPY (%)", range=[40, 75], ticksuffix="%",
+                     showspikes=False, showgrid=True, gridcolor=p["grid"])
+    fig.update_yaxes(title_text="Actual hit rate (%)", range=[0, 100], ticksuffix="%", tickformat=".0f")
+    return fig
+
+
+MIN_BAR_N = 5   # conviction_bars hides bars built from fewer ideas (a 1-idea 100% bar misleads)
+
+
+def conviction_bars(by_source, height=HEIGHT["sm"]):
+    """Hit rate by conviction level (x), one bar per source (grouped), one % scale; 50% coin-flip line dotted.
+    by_source = {label: levels DataFrame}. Colours stay fixed per source even when one has no bars."""
+    p = _c()
+    colours = p["series"] + [p["bar"]]
+    fig = go.Figure()
+    for i, (label, lv) in enumerate(by_source.items()):
+        d = lv[lv["n"] >= MIN_BAR_N]
+        if d.empty:
+            continue
+        fig.add_trace(go.Bar(x=[f"{int(c)}/5" for c in d["conviction"]], y=d["hit_rate_%"], name=label,
+                             marker_color=colours[i % len(colours)], marker_line_width=0,
+                             customdata=d["n"], hovertemplate=f"{label}: %{{y:.0f}}% (n=%{{customdata}})<extra></extra>"))
+    fig.add_hline(y=50, line=dict(color=p["muted"], width=1, dash="dot"))
+    _style(fig, height)
+    fig.update_layout(barmode="group", bargap=0.3, bargroupgap=0.06, hovermode="x unified", showlegend=True)
+    fig.update_xaxes(type="category", showspikes=False, title_text="Conviction",
+                     categoryorder="array", categoryarray=[f"{c}/5" for c in range(1, 6)])
+    fig.update_yaxes(range=[0, 100], ticksuffix="%", tickformat=".0f", title_text="Hit rate")
+    return fig
+
+
 def financials_chart(fin, height=HEIGHT["sm"]):
     """Revenue and net income per fiscal year (same $ scale, grouped bars)."""
     p = _c()

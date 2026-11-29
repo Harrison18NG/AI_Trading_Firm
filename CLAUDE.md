@@ -33,17 +33,22 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   `db.py` (rebuilt when `VIEWS_VERSION` or prices change); `schema.md` is the prompt's data dictionary; `ask.py` checks
   SQL in code (single SELECT/WITH, read-only `mode=ro` + authorizer, LIMIT 1000, 5 s timeout) and never writes.
   Eval: `tests/eval_ask.jsonl` + `tools/eval_ask.py` (seeded DB). Bump `VIEWS_VERSION` when changing a view.
+- Insights (no AI): `performance.horizon_outcomes` -> table `idea_outcomes` (5/20/60 trading days, NULL = too young,
+  never a miss) + view `v_idea_horizons`. `analytics/calibration.py` (Wilson, bootstrap, Spearman, Brier; `IMPLIED`
+  map; verdicts only at n >= `MIN_N`=20), `analytics/coach.py` (my habits + tips, each with n and confidence),
+  `analytics/demo.py` (seeded SYNTHETIC DEMO DATA, in memory only, used in mock mode). UI `ui/insights.py`;
+  services `insights` / `compute_outcomes` / `export_insights`. numpy only (no scipy).
 - `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
 - `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
   components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
   PLOT_CONFIG, HEIGHT), `common.py` (caching with "updated" stamps, guard/quiet, navigation, COLS table formats, table()),
-  `header.py` (global header + ticker tape), `brief.py` (Morning brief, home), `pages.py`, `workspace.py`, `market_pulse.py`,
+  `header.py` (global header + ticker tape), `brief.py` (Morning brief, home), `pages.py`, `workspace.py`, `market_pulse.py`, `insights.py`,
   `dialogs.py`. `app.py` wires pages with `st.navigation(position="top")`, reserves the header, runs the page, then fills it.
 - Mock mode lives in `st.session_state["mock"]` (a plain key; the ⚙ toggle mirrors it). `?mock=1` starts a session in mock.
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 

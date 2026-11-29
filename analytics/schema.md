@@ -15,7 +15,7 @@ the same days. Every agent run is logged in **runs**, including its AI token usa
 ## Rules for writing SQL here
 
 - SQLite dialect. One statement: `SELECT ...` or `WITH ... SELECT ...`. Never write, create or change anything.
-- **Prefer the views** (`v_ideas`, `v_trades`, `v_decisions`, `v_idea_results`, `v_ai_costs`): they already join
+- **Prefer the views** (`v_ideas`, `v_trades`, `v_decisions`, `v_idea_results`, `v_idea_horizons`, `v_ai_costs`): they already join
   and name things in business terms. Use raw tables only when a view lacks what you need.
 - Data is automatically limited to the current mode (paper or mock); **do not filter on `mock`** yourself.
 - Timestamps are ISO-8601 text in UTC (e.g. `2026-11-14T06:31:05+00:00`).
@@ -101,6 +101,12 @@ decided_at, decided_date, decision_note, ret_pct, spy_pct, alpha_pct, beat_spy.
 ### v_idea_results: scored ideas only
 Same columns as v_ideas, only rows with a score (ret_pct not NULL).
 
+### v_idea_horizons: results at fixed horizons (5, 20 and 60 trading days after the idea)
+One row per idea and horizon that is old enough (too-young ideas are left out, never counted as misses).
+idea_id, created_date, ticker, sector, action, conviction, source, origin, status, my_decision, entry_date,
+**pre5_pct** (the stock's 5-day return before the idea), **horizon_days** (5, 20 or 60), ret_pct, spy_pct, alpha_pct,
+**hit** (1 if alpha_pct > 0). Use this for "after 20 days" or calibration questions: always filter on one horizon_days.
+
 ### v_ai_costs: one row per run that used AI tokens
 run_id, agent (research, analyst, debate, reporting, market_read, explain, tutor, ask...), model, started_at,
 run_date, run_month (YYYY-MM), input_tokens, output_tokens, **cost_usd** (estimated US$).
@@ -111,6 +117,7 @@ run_date, run_month (YYYY-MM), input_tokens, output_tokens, **cost_usd** (estima
 - **ideas**: the ideas (as in v_ideas but raw; source can be NULL for old research ideas). Also req_qty, req_value,
   req_pct (the size I asked for on my own ideas) and override_rules (1 if I let it exceed my risk rules).
 - **idea_scores**: idea_id, scored_at, days_held, ret_pct, spy_pct, alpha_pct, beat_spy.
+- **idea_outcomes**: one row per idea: entry_date, pre5_pct, ret_5/spy_5/alpha_5, ret_20/..., ret_60/... (wide form of v_idea_horizons).
 - **tickers**: ticker, name, sector, industry, updated_at.
 - **model_prices**: model, input_per_m, output_per_m (US$ per million tokens).
 - **ask_feedback**: created_at, question, sql, rating (1 good, -1 bad) for this feature.

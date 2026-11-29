@@ -71,6 +71,55 @@ def score_ideas(ideas, bars):
     return pd.DataFrame(rows)
 
 
+HORIZONS = (5, 20, 60)   # trading days after the idea
+
+
+def _since(created_at):
+    t = pd.Timestamp(created_at)
+    return t.tz_convert("UTC") if t.tzinfo else t.tz_localize("UTC")
+
+
+def horizon_outcomes(ideas, bars, horizons=HORIZONS):
+    """Return and alpha vs SPY at fixed horizons after each idea (direction-adjusted for SELL).
+
+    Entry = the last close before the idea was made (bar 0). The h-day result uses closes 0..h only, so later
+    prices can never leak in. An idea too young for a horizon gets None there: excluded, never a miss.
+    pre5_pct = the stock's own return over the 5 trading days before entry (for the 'chasing' check)."""
+    closes = {sym: g.set_index("timestamp")["close"] for sym, g in bars.groupby("symbol")}
+    spy_all = closes.get("SPY")
+    rows = []
+    for i in ideas:
+        since = _since(i["created_at"])
+        row = {"idea_id": i["id"], "entry_date": None, "pre5_pct": None}
+        for h in horizons:
+            row.update({f"ret_{h}": None, f"spy_{h}": None, f"alpha_{h}": None})
+        s = closes.get(i["ticker"])
+        if s is None or spy_all is None:
+            rows.append(row)
+            continue
+        before = s[s.index < since]
+        if before.empty:
+            rows.append(row)
+            continue
+        entry_ts = before.index[-1]
+        row["entry_date"] = entry_ts.strftime("%Y-%m-%d")
+        if len(before) >= 6:
+            row["pre5_pct"] = round((before.iloc[-1] / before.iloc[-6] - 1) * 100, 2)
+        tk = s[s.index >= entry_ts]
+        # SPY from its last close at or before the entry bar, then the following bars
+        spy = pd.concat([spy_all[spy_all.index <= entry_ts].iloc[-1:], spy_all[spy_all.index > entry_ts]])
+        for h in horizons:
+            if len(tk) > h and len(spy) > h:
+                ret = (tk.iloc[h] / tk.iloc[0] - 1) * 100
+                if i["action"] == "SELL":
+                    ret = -ret
+                spy_ret = (spy.iloc[h] / spy.iloc[0] - 1) * 100
+                row.update({f"ret_{h}": round(ret, 3), f"spy_{h}": round(spy_ret, 3),
+                            f"alpha_{h}": round(ret - spy_ret, 3)})
+        rows.append(row)
+    return pd.DataFrame(rows)
+
+
 def summarise(df, label):
     """One line of stats for a group of scored ideas."""
     s = df.dropna(subset=["alpha_%"]) if not df.empty else df

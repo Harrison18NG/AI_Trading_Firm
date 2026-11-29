@@ -131,11 +131,12 @@ def _mode_views(mock):
     m = int(bool(mock))
     ideas_in_mode = f"(SELECT i.id FROM main.ideas i JOIN main.runs r ON r.id = i.run_id WHERE r.mock = {m})"
     views = {name: f"SELECT * FROM main.{name} WHERE mock = {m}"
-             for name in ("v_ideas", "v_trades", "v_decisions", "v_idea_results", "v_ai_costs")}
+             for name in ("v_ideas", "v_trades", "v_decisions", "v_idea_results", "v_ai_costs", "v_idea_horizons")}
     views.update({
         "runs": f"SELECT * FROM main.runs WHERE mock = {m}",
         "ideas": f"SELECT i.* FROM main.ideas i JOIN main.runs r ON r.id = i.run_id WHERE r.mock = {m}",
         "idea_scores": f"SELECT * FROM main.idea_scores WHERE idea_id IN {ideas_in_mode}",
+        "idea_outcomes": f"SELECT * FROM main.idea_outcomes WHERE idea_id IN {ideas_in_mode}",
         "note_comments": f"SELECT * FROM main.note_comments WHERE run_id IN (SELECT id FROM main.runs WHERE mock = {m})",
     })
     return views

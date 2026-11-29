@@ -296,6 +296,41 @@ def cmd_ask(mock, question=None):
               + (" · self-repaired" if r.get("repaired") else ""))
 
 
+def cmd_insights(mock, horizon=20, recalc=False, demo=False):
+    """Is the AI's conviction meaningful? What are my habits? Plain statistics, no AI, free."""
+    use_demo = mock or demo
+    if recalc and not use_demo:
+        print(f"Recomputing 5/20/60-day outcomes from prices... {svc.compute_outcomes(mock)} ideas.\n")
+    ins = svc.insights(mock, demo=use_demo)
+    if ins["demo"]:
+        print("*" * 78 + "\n*  SYNTHETIC DEMO DATA: made-up history to show how this works. Not real results.\n" + "*" * 78)
+    elif ins["outcomes_at"] is None:
+        print("No stored outcomes yet. Run `python main.py performance` (or add --recalc) first.\n")
+    elif ins["n_with_outcomes"] == 0:
+        print("Outcomes are stored, but no idea is 5+ trading days old yet, so everything is 'collecting data'.\n")
+    print(f"{ins['n_ideas']} ideas, {ins['n_with_outcomes']} old enough for 5 days. Horizon: {horizon} trading days.\n")
+    print("=" * 78 + "\nCALIBRATION: is conviction meaningful?\n" + "=" * 78)
+    for src, res in ins["calibration"][horizon].items():
+        print(f"{src:15} {res['summary']['verdict']}")
+    c = ins["calibration"][horizon]["All AI"]["levels"]
+    print("\nAll AI ideas by conviction (90% intervals):")
+    for r in c.to_dict("records"):
+        if r["n"]:
+            print(f"  {r['conviction']}/5  n={r['n']:>3}  hit {r['hit_rate_%']:5.1f}% "
+                  f"[{r['hit_lo_%']:.0f}-{r['hit_hi_%']:.0f}] vs {r['implied_%']:.0f}% implied   "
+                  f"alpha {r['avg_alpha_%']:+.2f}% [{r['alpha_lo_%']:+.2f} to {r['alpha_hi_%']:+.2f}]")
+        else:
+            print(f"  {r['conviction']}/5  n=  0")
+    print("\n" + "=" * 78 + "\nDECISION COACH: your habits\n" + "=" * 78)
+    for f in ins["coach"][horizon]["findings"]:
+        print(f"[{f['confidence']:>6}] {f['title']}: {f['finding']}")
+    tips = ins["coach"][horizon]["tips"]
+    print("\nCoach tips (education, not advice):" if tips else "\nNo coach tips yet: not enough data.")
+    for k, t in enumerate(tips, 1):
+        print(f"  {k}. {t['tip']}  (lesson: {t['lesson']})")
+    print(f"\nSaved {svc.export_insights(ins).relative_to(config.BASE_DIR)} (for Power BI)")
+
+
 def cmd_research_pack(mock, ticker=None):
     if not ticker:
         sys.exit("Which ticker? e.g. python main.py research-pack NVDA")
@@ -355,7 +390,7 @@ COMMANDS = {
     "research": cmd_research, "risk": cmd_risk, "approve": cmd_approve, "execute": cmd_execute,
     "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
-    "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask,
+    "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
 }
 
 if __name__ == "__main__":
@@ -366,6 +401,9 @@ if __name__ == "__main__":
     p.add_argument("--mock", action="store_true", help="fake data, no AI, no keys (free)")
     p.add_argument("--weekly", action="store_true", help="for report: weekly instead of daily")
     p.add_argument("--rounds", type=int, choices=[1, 2], default=None, help="for debate: rebuttal rounds (default 1)")
+    p.add_argument("--horizon", type=int, choices=[5, 20, 60], default=20, help="for insights: trading days")
+    p.add_argument("--recalc", action="store_true", help="for insights: recompute outcomes from prices first")
+    p.add_argument("--demo", action="store_true", help="for insights: use the synthetic demo history")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -380,6 +418,8 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "insights":
+            cmd_insights(args.mock, args.horizon, args.recalc, args.demo)
         else:
             COMMANDS[args.command](args.mock)
     except svc.MissingKeys as e:
