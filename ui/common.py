@@ -87,6 +87,11 @@ def insights(mock, demo):
     return svc.insights(mock, demo)
 
 
+@st.cache_data(ttl=600, show_spinner="Scoring the tournament...")
+def tournament_leaderboard(run_id, horizon, agent):
+    return svc.tournament_leaderboard(run_id, horizon=horizon, agent=agent)
+
+
 @st.cache_data(ttl=600, show_spinner="Loading the watchlist...")
 @_stamped("overview")
 def overview(mock, tickers):

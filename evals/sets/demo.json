@@ -1,0 +1,1069 @@
+{
+ "name": "demo",
+ "created_at": "2026-11-27T00:00:00+00:00",
+ "mock": true,
+ "inputs": [
+  {
+   "hash": "db902598d1cf66c807ad1f5a1cc82bc3b6858e34ee0674749eef49c5c15ad7b1",
+   "kind": "research",
+   "as_of": "2026-10-02",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Risk-off",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-10-02",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       513.01,
+       1.09,
+       3.56,
+       0.79,
+       33.34,
+       1.74,
+       1.5
+      ],
+      [
+       341.95,
+       -0.54,
+       0.64,
+       4.89,
+       29.91,
+       6.46,
+       0.9
+      ],
+      [
+       732.13,
+       1.21,
+       2.07,
+       -8.82,
+       23.1,
+       0.8,
+       1.48
+      ],
+      [
+       418.74,
+       0.21,
+       -1.88,
+       -7.06,
+       18.43,
+       -7.92,
+       0.24
+      ],
+      [
+       566.14,
+       1.2,
+       1.52,
+       14.65,
+       50.63,
+       6.2,
+       0.88
+      ],
+      [
+       419.33,
+       0.32,
+       0.01,
+       1.96,
+       20.21,
+       0.46,
+       0.49
+      ],
+      [
+       724.65,
+       -1.9,
+       1.01,
+       9.45,
+       22.63,
+       7.75,
+       1.26
+      ],
+      [
+       168.48,
+       -2.46,
+       -1.08,
+       7.24,
+       25.23,
+       2.56,
+       1.14
+      ],
+      [
+       305.76,
+       1.57,
+       8.37,
+       13.75,
+       16.79,
+       20.29,
+       1.08
+      ],
+      [
+       202.78,
+       1.48,
+       2.01,
+       0.66,
+       23.16,
+       -2.77,
+       1.21
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Risk-off",
+     "summary": "Risk-off (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Risk-off."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "133b17c095a112471de9d2443c1c4feac65098bfb5196a793a9ac2447083ad84",
+   "kind": "research",
+   "as_of": "2026-10-14",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Neutral",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-10-14",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       606.32,
+       0.87,
+       4.11,
+       1.16,
+       22.0,
+       1.69,
+       1.68
+      ],
+      [
+       358.13,
+       -0.49,
+       0.66,
+       5.31,
+       43.87,
+       7.75,
+       0.92
+      ],
+      [
+       641.08,
+       0.85,
+       2.6,
+       -10.36,
+       30.41,
+       0.92,
+       1.1
+      ],
+      [
+       418.64,
+       0.26,
+       -2.56,
+       -8.5,
+       19.93,
+       -5.94,
+       0.35
+      ],
+      [
+       585.14,
+       1.46,
+       1.42,
+       16.46,
+       47.46,
+       7.71,
+       0.94
+      ],
+      [
+       302.35,
+       0.46,
+       0.01,
+       2.77,
+       16.81,
+       0.49,
+       0.66
+      ],
+      [
+       585.51,
+       -1.62,
+       1.09,
+       10.98,
+       26.09,
+       10.22,
+       1.81
+      ],
+      [
+       157.51,
+       -2.82,
+       -0.84,
+       5.3,
+       24.22,
+       1.94,
+       1.47
+      ],
+      [
+       291.86,
+       1.38,
+       8.17,
+       15.59,
+       16.76,
+       15.76,
+       1.48
+      ],
+      [
+       194.84,
+       1.06,
+       2.89,
+       0.94,
+       21.05,
+       -3.26,
+       1.29
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Neutral",
+     "summary": "Neutral (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Neutral."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "97dad106b7ea3357bde4181c626e5398ba3fbfe472a41216748f369545d637f1",
+   "kind": "research",
+   "as_of": "2026-10-26",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Risk-on",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-10-26",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       606.19,
+       1.18,
+       3.28,
+       1.24,
+       24.66,
+       1.87,
+       1.34
+      ],
+      [
+       286.94,
+       -0.6,
+       0.77,
+       5.31,
+       35.99,
+       6.6,
+       0.85
+      ],
+      [
+       487.57,
+       1.0,
+       2.73,
+       -10.5,
+       31.4,
+       1.02,
+       1.14
+      ],
+      [
+       291.15,
+       0.2,
+       -1.84,
+       -7.16,
+       16.65,
+       -6.94,
+       0.29
+      ],
+      [
+       450.91,
+       1.85,
+       2.23,
+       16.56,
+       36.45,
+       5.21,
+       1.13
+      ],
+      [
+       304.94,
+       0.44,
+       0.01,
+       2.18,
+       23.03,
+       0.4,
+       0.47
+      ],
+      [
+       697.7,
+       -1.49,
+       1.26,
+       8.58,
+       18.3,
+       7.22,
+       1.58
+      ],
+      [
+       153.87,
+       -2.45,
+       -1.14,
+       7.11,
+       29.38,
+       2.37,
+       1.12
+      ],
+      [
+       269.52,
+       1.14,
+       5.27,
+       14.93,
+       20.48,
+       14.06,
+       1.12
+      ],
+      [
+       149.81,
+       1.36,
+       2.49,
+       0.8,
+       23.46,
+       -2.98,
+       1.74
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Risk-on",
+     "summary": "Risk-on (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Risk-on."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "bf6a208e508d00b25cd7a751126eb94ce8afa90e012a2e52beb966bbd9077fcf",
+   "kind": "research",
+   "as_of": "2026-11-05",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Risk-off",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-11-05",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       490.28,
+       0.85,
+       2.83,
+       0.97,
+       27.97,
+       1.41,
+       1.47
+      ],
+      [
+       355.31,
+       -0.64,
+       0.69,
+       4.89,
+       39.81,
+       5.2,
+       0.72
+      ],
+      [
+       452.32,
+       1.21,
+       2.58,
+       -11.01,
+       21.6,
+       0.89,
+       1.27
+      ],
+      [
+       389.08,
+       0.19,
+       -2.59,
+       -6.58,
+       17.8,
+       -7.3,
+       0.35
+      ],
+      [
+       555.66,
+       1.74,
+       2.06,
+       20.48,
+       42.87,
+       7.43,
+       1.14
+      ],
+      [
+       469.05,
+       0.38,
+       0.01,
+       2.85,
+       20.83,
+       0.56,
+       0.55
+      ],
+      [
+       743.33,
+       -2.07,
+       0.85,
+       10.57,
+       27.8,
+       11.11,
+       1.65
+      ],
+      [
+       149.28,
+       -2.57,
+       -1.1,
+       5.98,
+       27.94,
+       1.72,
+       1.49
+      ],
+      [
+       208.75,
+       1.43,
+       6.9,
+       13.1,
+       20.33,
+       16.73,
+       1.33
+      ],
+      [
+       196.46,
+       1.09,
+       1.86,
+       0.68,
+       22.65,
+       -2.68,
+       1.27
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Risk-off",
+     "summary": "Risk-off (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Risk-off."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "514c1c22b74321352a0f6d651cd7f4dd2814a03dacd96bcbf222d8e86ec4e648",
+   "kind": "research",
+   "as_of": "2026-11-17",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Neutral",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-11-17",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       518.9,
+       1.06,
+       2.86,
+       1.16,
+       22.02,
+       1.85,
+       1.28
+      ],
+      [
+       285.43,
+       -0.45,
+       0.57,
+       5.51,
+       44.0,
+       5.72,
+       1.12
+      ],
+      [
+       509.78,
+       0.95,
+       2.75,
+       -9.57,
+       22.72,
+       1.03,
+       1.1
+      ],
+      [
+       306.71,
+       0.24,
+       -1.89,
+       -7.5,
+       13.69,
+       -5.19,
+       0.3
+      ],
+      [
+       432.94,
+       1.66,
+       1.68,
+       16.56,
+       56.93,
+       6.74,
+       0.99
+      ],
+      [
+       468.15,
+       0.34,
+       0.01,
+       2.9,
+       23.29,
+       0.46,
+       0.49
+      ],
+      [
+       799.27,
+       -2.39,
+       0.92,
+       12.1,
+       26.56,
+       9.82,
+       1.42
+      ],
+      [
+       126.78,
+       -1.77,
+       -1.31,
+       5.35,
+       26.34,
+       1.91,
+       1.53
+      ],
+      [
+       286.07,
+       1.22,
+       5.84,
+       16.81,
+       14.51,
+       14.48,
+       1.3
+      ],
+      [
+       190.93,
+       1.31,
+       2.19,
+       0.92,
+       17.72,
+       -2.39,
+       1.34
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Neutral",
+     "summary": "Neutral (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Neutral."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "0da1c2fc511b59c0e563b1d2be0ed95c191e155d1105e03883051b3e7aeb6eaa",
+   "kind": "research",
+   "as_of": "2026-11-27",
+   "tickers": [
+    "AAOI",
+    "AMZN",
+    "DRAM",
+    "GOOGL",
+    "META",
+    "MSFT",
+    "NVDA",
+    "SOXL",
+    "SPY",
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Risk-on",
+   "payload": {
+    "kind": "research",
+    "as_of": "2026-11-27",
+    "snapshot": {
+     "index_name": "ticker",
+     "index": [
+      "AAOI",
+      "AMZN",
+      "DRAM",
+      "GOOGL",
+      "META",
+      "MSFT",
+      "NVDA",
+      "SOXL",
+      "SPY",
+      "XOM"
+     ],
+     "columns": [
+      "last_close",
+      "ret_1d_%",
+      "ret_5d_%",
+      "ret_20d_%",
+      "vol_20d_ann_%",
+      "vs_50d_ma_%",
+      "volume_vs_20d_avg"
+     ],
+     "data": [
+      [
+       491.96,
+       1.12,
+       4.1,
+       1.02,
+       27.11,
+       1.81,
+       1.33
+      ],
+      [
+       298.98,
+       -0.55,
+       0.73,
+       3.55,
+       34.44,
+       5.04,
+       1.09
+      ],
+      [
+       653.63,
+       0.77,
+       2.9,
+       -11.02,
+       30.59,
+       0.88,
+       1.06
+      ],
+      [
+       264.27,
+       0.21,
+       -1.61,
+       -7.06,
+       15.15,
+       -5.0,
+       0.28
+      ],
+      [
+       482.0,
+       1.85,
+       1.82,
+       18.15,
+       46.29,
+       7.35,
+       0.93
+      ],
+      [
+       351.76,
+       0.5,
+       0.01,
+       2.82,
+       22.19,
+       0.48,
+       0.5
+      ],
+      [
+       638.53,
+       -1.54,
+       1.22,
+       9.39,
+       26.16,
+       8.81,
+       1.82
+      ],
+      [
+       185.55,
+       -1.73,
+       -0.91,
+       7.42,
+       23.54,
+       2.69,
+       1.25
+      ],
+      [
+       214.65,
+       1.45,
+       7.94,
+       13.4,
+       14.68,
+       15.35,
+       1.55
+      ],
+      [
+       183.27,
+       1.0,
+       2.15,
+       0.61,
+       16.22,
+       -3.62,
+       1.28
+      ]
+     ]
+    },
+    "headlines": [
+     {
+      "tickers": [
+       "MSFT"
+      ],
+      "headline": "MSFT beats quarterly revenue estimates (MOCK)"
+     },
+     {
+      "tickers": [
+       "DRAM"
+      ],
+      "headline": "Regulator opens inquiry into DRAM (MOCK)"
+     }
+    ],
+    "market": {
+     "label": "Risk-on",
+     "summary": "Risk-on (MOCK demo)",
+     "block": "MARKET CONTEXT (MOCK demo): regime Risk-on."
+    },
+    "max_ideas": 5
+   }
+  },
+  {
+   "hash": "201793a329c9e9aa99cb8a61ca64d7158a8ed1ad1aaa39b403a8c8a0350e269e",
+   "kind": "analyst",
+   "as_of": "2026-10-02",
+   "tickers": [
+    "COST"
+   ],
+   "live": false,
+   "regime": "Risk-off",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "COST",
+    "as_of": "2026-10-02",
+    "fact_sheet": "Ticker: COST  (data as of US close 2026-10-02)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"COST Holdings Inc. (MOCK)\", \"sector\": \"Consumer Defensive\", \"industry\": \"Discount Stores\", \"market_cap\": 2454651524259.3853, \"pe_ttm\": 46.6666, \"pe_fwd\": 38.2975, \"eps_ttm\": 7.3694, \"price_to_book\": 9.9582, \"dividend_yield\": 2.5999, \"beta\": 1.8625, \"gross_margin\": 0.4735, \"operating_margin\": 0.1105, \"profit_margin\": 0.244, \"revenue_growth\": -0.0135, \"earnings_growth\": 0.4604, \"roe\": 0.1447, \"debt_to_equity\": 158.4098, \"free_cash_flow\": 74040240914.5239, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 22}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 147370.0, \"gross_profit\": 71334.0, \"operating_income\": 56057.0, \"net_income\": 48688.0}, \"2023\": {\"revenue\": 158048.0, \"gross_profit\": 71242.0, \"operating_income\": 48549.0, \"net_income\": 40646.0}, \"2024\": {\"revenue\": 185162.0, \"gross_profit\": 95949.0, \"operating_income\": 74285.0, \"net_income\": 65027.0}, \"2025\": {\"revenue\": 191832.0, \"gross_profit\": 93867.0, \"operating_income\": 55725.0, \"net_income\": 46134.0}}}\n\nMARKET CONTEXT (MOCK demo): Risk-off (MOCK demo)\n\nPeers (peers.json): WMT, TGT, BJ, AMZN, DG; sector Consumer Defensive, benchmark XLP\n- Market cap: $2.5T vs peer median $1.4T -> above\n- 1M %: +12.9% vs peer median +5.7% -> above (better)\n- 3M %: +36.9% vs peer median +7.7% -> above (better)\n- 1Y %: +29.6% vs peer median +36.8% -> below (worse)\n- P/E (ttm): 46.7x vs peer median 43.8x -> above\n- Fwd P/E: 38.3x vs peer median 34.9x -> above\n- EV/EBITDA: 37.0x vs peer median 15.5x -> above\n- Rev growth %: -1.4% vs peer median 24.1% -> below (worse)\n- Gross margin %: 47.4% vs peer median 62.1% -> below (worse)\n- Op margin %: 11.1% vs peer median 17.3% -> below (worse)\n- Net margin %: 24.4% vs peer median 30.4% -> below (worse)\n- ROE %: 14.5% vs peer median 26.0% -> below (worse)\n- Debt/equity %: 158.4% vs peer median 118.9% -> above (worse)\n- Div yield %: 2.6% vs peer median 2.2% -> above\n- Own P/E history (4 fiscal year-ends): range 21.1-43.6x, median 37.8x; current 46.7x\n\nEarnings: next report 2026-12-07 (after close), in 7 days / 5 trading days\n- Last 8 quarters: beat rate 75.0%, average surprise 3.73%, average next-session move 0.84% (average absolute move 1.62%)\n- By quarter (date: surprise / move): 2026-09-07: 0.64% / 2.14%; 2026-06-08: 5.26% / 2.12%; 2026-03-09: -1.26% / 0.3%; 2025-12-08: -1.31% / 0.9%; 2025-09-08: 2.8% / 0.39%; 2025-06-09: 13.43% / -3.11%; 2025-03-10: 4.62% / 3.61%; 2024-12-09: 5.65% / 0.41%\n- Current-quarter EPS estimate 1.71 vs 1.63 90 days ago (+4.9%)\n- Current-quarter revisions last 30 days: 0 up, 1 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Uptrend: above 50D and 200D MA, RSI 68 (neutral), MACD bullish crossover today, nearest support 3.3% below (170.13). ATR 2.7% of price.\n- Support 170.13, 165.09, 149.62; resistance none found; 52-week range 108.71-176.53\n- Bollinger %B 1.26, MACD hist 0.072, ATR 2.72% of price\n- Relative strength 3M: ticker +36.9%; vs XLP (Consumer Staples) +39.3 pts, vs SPY +28.5 pts\n- Relative strength 1Y: ticker +29.6%; vs XLP (Consumer Staples) +29.2 pts, vs SPY +24.1 pts\n\nOwnership: institutions 83.06%, insiders 6.44%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 5 buys / 2 sells; net +174,632 shares, net $+30,206,225\n\nHeadlines, last 7 days (2):\n- [mock] COST announces new product line (MOCK)\n- [mock] Analyst downgrades COST on valuation (MOCK)",
+    "regime": "Risk-off (MOCK demo)",
+    "earnings_soon": null
+   }
+  },
+  {
+   "hash": "a2be53468cea623980b8e813db4922b2e3a0ac1db360c3a3d95ff83e372ae65b",
+   "kind": "analyst",
+   "as_of": "2026-10-14",
+   "tickers": [
+    "XOM"
+   ],
+   "live": false,
+   "regime": "Neutral",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "XOM",
+    "as_of": "2026-10-14",
+    "fact_sheet": "Ticker: XOM  (data as of US close 2026-10-14)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"XOM Holdings Inc. (MOCK)\", \"sector\": \"Energy\", \"industry\": \"Oil & Gas Integrated\", \"market_cap\": 2861837549820.0156, \"pe_ttm\": 42.3462, \"pe_fwd\": 18.7002, \"eps_ttm\": 12.8982, \"price_to_book\": 29.5359, \"dividend_yield\": 1.4994, \"beta\": 1.5491, \"gross_margin\": 0.4177, \"operating_margin\": 0.095, \"profit_margin\": 0.1598, \"revenue_growth\": 0.0255, \"earnings_growth\": 0.4669, \"roe\": 0.5754, \"debt_to_equity\": 76.6128, \"free_cash_flow\": 68476312802.2986, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 17}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 121862.0, \"gross_profit\": 58837.0, \"operating_income\": 46442.0, \"net_income\": 40349.0}, \"2023\": {\"revenue\": 149502.0, \"gross_profit\": 67987.0, \"operating_income\": 41029.0, \"net_income\": 33554.0}, \"2024\": {\"revenue\": 168737.0, \"gross_profit\": 71336.0, \"operating_income\": 44310.0, \"net_income\": 35873.0}, \"2025\": {\"revenue\": 170895.0, \"gross_profit\": 93876.0, \"operating_income\": 72985.0, \"net_income\": 64440.0}}}\n\nMARKET CONTEXT (MOCK demo): Neutral (MOCK demo)\n\nPeers (peers.json): CVX, COP, SHEL, BP, OXY; sector Energy, benchmark XLE\n- Market cap: $2.9T vs peer median $2.3T -> above\n- 1M %: -3.4% vs peer median +5.1% -> below (worse)\n- 3M %: -19.2% vs peer median +7.8% -> below (worse)\n- 1Y %: -5.0% vs peer median +17.9% -> below (worse)\n- P/E (ttm): 42.3x vs peer median 26.8x -> above\n- Fwd P/E: 18.7x vs peer median 13.6x -> above\n- EV/EBITDA: 17.9x vs peer median 21.4x -> below\n- Rev growth %: 2.5% vs peer median 2.0% -> above (better)\n- Gross margin %: 41.8% vs peer median 59.5% -> below (worse)\n- Op margin %: 9.5% vs peer median 20.0% -> below (worse)\n- Net margin %: 16.0% vs peer median 12.0% -> above (better)\n- ROE %: 57.5% vs peer median 25.4% -> above (better)\n- Debt/equity %: 76.6% vs peer median 141.3% -> below (better)\n- Div yield %: 1.5% vs peer median 0.7% -> above\n- Own P/E history (4 fiscal year-ends): range 22.5-33.8x, median 28.9x; current 42.3x\n\nEarnings: next report 2027-01-01 (after close), in 32 days / 24 trading days\n- Last 8 quarters: beat rate 88.0%, average surprise 4.4%, average next-session move -0.53% (average absolute move 1.28%)\n- By quarter (date: surprise / move): 2026-10-02: 5.88% / -2.12%; 2026-07-03: 2.94% / 1.26%; 2026-04-03: 14.52% / -0.59%; 2026-01-02: -4.84% / -0.83%; 2025-10-03: 3.39% / -2.03%; 2025-07-04: 3.7% / -0.44%; 2025-04-04: 1.79% / 1.74%; 2025-01-03: 7.84% / -1.26%\n- Current-quarter EPS estimate 0.71 vs 0.68 90 days ago (+4.4%)\n- Current-quarter revisions last 30 days: 6 up, 0 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Downtrend: below 50D and 200D MA, RSI 43 (neutral), MACD bullish crossover 1 day ago, nearest resistance 5.8% above (406.35), nearest support 0.1% below (383.98). ATR 3.3% of price.\n- Support 383.98, 373.53; resistance 406.35, 422.90, 433.07; 52-week range 341.11-490.34\n- Bollinger %B 0.28, MACD hist 0.186, ATR 3.32% of price\n- Relative strength 3M: ticker -19.2%; vs XLE (Energy) -53.7 pts, vs SPY -27.6 pts\n- Relative strength 1Y: ticker -5.0%; vs XLE (Energy) -11.6 pts, vs SPY -10.5 pts\n\nOwnership: institutions 54.29%, insiders 6.83%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 1 buys / 7 sells; net -263,908 shares, net $-48,400,659\n\nHeadlines, last 7 days (2):\n- [mock] XOM announces new product line (MOCK)\n- [mock] Analyst downgrades XOM on valuation (MOCK)",
+    "regime": "Neutral (MOCK demo)",
+    "earnings_soon": null
+   }
+  },
+  {
+   "hash": "7c7cc738e2b9fd2cacc2bfd9cb779298e64dfdadbe935ffa6ec57a1db0ed78ea",
+   "kind": "analyst",
+   "as_of": "2026-10-26",
+   "tickers": [
+    "JPM"
+   ],
+   "live": false,
+   "regime": "Risk-on",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "JPM",
+    "as_of": "2026-10-26",
+    "fact_sheet": "Ticker: JPM  (data as of US close 2026-10-26)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"JPM Holdings Inc. (MOCK)\", \"sector\": \"Financial Services\", \"industry\": \"Banks - Diversified\", \"market_cap\": 2158464654511.9436, \"pe_ttm\": 36.3097, \"pe_fwd\": 28.1863, \"eps_ttm\": 10.9918, \"price_to_book\": 27.9307, \"dividend_yield\": 0.3312, \"beta\": 1.14, \"gross_margin\": 0.5827, \"operating_margin\": 0.4428, \"profit_margin\": 0.2812, \"revenue_growth\": 0.1918, \"earnings_growth\": -0.0113, \"roe\": 0.2185, \"debt_to_equity\": 197.8149, \"free_cash_flow\": 21931203638.7547, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 11}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 186749.0, \"gross_profit\": 74841.0, \"operating_income\": 47993.0, \"net_income\": 38655.0}, \"2023\": {\"revenue\": 185112.0, \"gross_profit\": 102068.0, \"operating_income\": 73147.0, \"net_income\": 63891.0}, \"2024\": {\"revenue\": 180435.0, \"gross_profit\": 97364.0, \"operating_income\": 71983.0, \"net_income\": 62961.0}, \"2025\": {\"revenue\": 211667.0, \"gross_profit\": 88954.0, \"operating_income\": 61135.0, \"net_income\": 50552.0}}}\n\nMARKET CONTEXT (MOCK demo): Risk-on (MOCK demo)\n\nPeers (peers.json): BAC, WFC, C, GS, MS; sector Financial Services, benchmark XLF\n- Market cap: $2.2T vs peer median $2.5T -> below\n- 1M %: -9.9% vs peer median -3.8% -> below (worse)\n- 3M %: -2.3% vs peer median +7.3% -> below (worse)\n- 1Y %: -24.0% vs peer median +5.3% -> below (worse)\n- P/E (ttm): 36.3x vs peer median 48.7x -> below\n- Fwd P/E: 28.2x vs peer median 39.5x -> below\n- EV/EBITDA: 39.6x vs peer median 35.2x -> above\n- Rev growth %: 19.2% vs peer median 11.3% -> above (better)\n- Gross margin %: 58.3% vs peer median 49.5% -> above (better)\n- Op margin %: 44.3% vs peer median 30.4% -> above (better)\n- Net margin %: 28.1% vs peer median 27.0% -> above (better)\n- ROE %: 21.9% vs peer median 37.5% -> below (worse)\n- Debt/equity %: 197.8% vs peer median 72.1% -> above (worse)\n- Div yield %: 0.3% vs peer median 1.5% -> below\n- Own P/E history (4 fiscal year-ends): range 27.7-35.6x, median 28.8x; current 36.3x\n\nEarnings: next report 2026-12-14 (after close), in 14 days / 10 trading days\n- Last 8 quarters: beat rate 75.0%, average surprise 0.88%, average next-session move 0.24% (average absolute move 2.04%)\n- By quarter (date: surprise / move): 2026-09-14: 2.91% / 1.88%; 2026-06-15: 6.19% / 2.79%; 2026-03-16: 3.13% / 1.47%; 2025-12-15: -10.75% / -2.34%; 2025-09-15: 1.06% / -0.2%; 2025-06-16: 1.11% / -3.38%; 2025-03-17: 8.43% / 2.98%; 2024-12-16: -5.06% / -1.28%\n- Current-quarter EPS estimate 1.10 vs 1.04 90 days ago (+5.8%)\n- Current-quarter revisions last 30 days: 4 up, 2 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Downtrend: below 50D and 200D MA, RSI 43 (neutral), MACD below signal (bearish), nearest resistance 4.1% above (181.62), nearest support 0.3% below (173.90). ATR 3.0% of price.\n- Support 173.90, 169.59, 165.21; resistance 181.62, 188.78, 192.14; 52-week range 164.71-231.27\n- Bollinger %B 0.3, MACD hist -0.497, ATR 2.97% of price\n- Relative strength 3M: ticker -2.3%; vs XLF (Financials) -35.2 pts, vs SPY -10.7 pts\n- Relative strength 1Y: ticker -24.0%; vs XLF (Financials) -80.3 pts, vs SPY -29.5 pts\n\nOwnership: institutions 64.07%, insiders 6.98%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 0 buys / 6 sells; net -234,987 shares, net $-44,380,083\n\nHeadlines, last 7 days (2):\n- [mock] JPM announces new product line (MOCK)\n- [mock] Analyst downgrades JPM on valuation (MOCK)",
+    "regime": "Risk-on (MOCK demo)",
+    "earnings_soon": null
+   }
+  },
+  {
+   "hash": "551bd5c62f3a98c8436de37407d2f6112018a34b6345e1e82f5319aad45b68d1",
+   "kind": "analyst",
+   "as_of": "2026-11-05",
+   "tickers": [
+    "NVDA"
+   ],
+   "live": false,
+   "regime": "Risk-off",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "NVDA",
+    "as_of": "2026-11-05",
+    "fact_sheet": "Ticker: NVDA  (data as of US close 2026-11-05)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"NVDA Holdings Inc. (MOCK)\", \"sector\": \"Technology\", \"industry\": \"Semiconductors\", \"market_cap\": 2359143644237.6836, \"pe_ttm\": 30.0496, \"pe_fwd\": 10.562, \"eps_ttm\": 1.761, \"price_to_book\": 22.1368, \"dividend_yield\": 0.7526, \"beta\": 1.0656, \"gross_margin\": 0.4333, \"operating_margin\": 0.3894, \"profit_margin\": 0.2571, \"revenue_growth\": 0.1025, \"earnings_growth\": 0.0321, \"roe\": 0.2251, \"debt_to_equity\": 31.7752, \"free_cash_flow\": 11015710683.5726, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 10}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 168920.0, \"gross_profit\": 78574.0, \"operating_income\": 54606.0, \"net_income\": 46160.0}, \"2023\": {\"revenue\": 182581.0, \"gross_profit\": 107350.0, \"operating_income\": 84808.0, \"net_income\": 75678.0}, \"2024\": {\"revenue\": 218467.0, \"gross_profit\": 129123.0, \"operating_income\": 96911.0, \"net_income\": 85988.0}, \"2025\": {\"revenue\": 231228.0, \"gross_profit\": 100646.0, \"operating_income\": 62786.0, \"net_income\": 51224.0}}}\n\nMARKET CONTEXT (MOCK demo): Risk-off (MOCK demo)\n\nPeers (peers.json): AMD, AVGO, INTC, QCOM, TSM; sector Technology, benchmark XLK\n- Market cap: $2.4T vs peer median $727.4B -> above\n- 1M %: -7.2% vs peer median -7.2% -> above (better)\n- 3M %: -2.2% vs peer median -5.4% -> above (better)\n- 1Y %: +9.5% vs peer median +11.0% -> below (worse)\n- P/E (ttm): 30.0x vs peer median 42.1x -> below\n- Fwd P/E: 10.6x vs peer median 34.3x -> below\n- EV/EBITDA: 16.5x vs peer median 21.1x -> below\n- Rev growth %: 10.2% vs peer median 4.7% -> above (better)\n- Gross margin %: 43.3% vs peer median 51.0% -> below (worse)\n- Op margin %: 38.9% vs peer median 31.0% -> above (better)\n- Net margin %: 25.7% vs peer median 34.2% -> below (worse)\n- ROE %: 22.5% vs peer median 34.4% -> below (worse)\n- Debt/equity %: 31.8% vs peer median 142.9% -> below (better)\n- Div yield %: 0.8% vs peer median 0.9% -> below\n- Own P/E history (4 fiscal year-ends): range 16.8-42.7x, median 30.6x; current 30.0x\n\nEarnings: next report 2027-01-16 (after close), in 47 days / 35 trading days\n- Last 8 quarters: beat rate 50.0%, average surprise 2.0%, average next-session move 0.97% (average absolute move 1.6%)\n- By quarter (date: surprise / move): 2026-10-16: -6.4% / 1.52%; 2026-07-17: -3.68% / -0.39%; 2026-04-17: -2.14% / -0.5%; 2026-01-16: -4.57% / -0.66%; 2025-10-17: 9.2% / 3.57%; 2025-07-18: 3.09% / -0.97%; 2025-04-18: 17.28% / 1.92%; 2025-01-17: 3.25% / 3.31%\n- Current-quarter EPS estimate 2.08 vs 1.98 90 days ago (+5.1%)\n- Current-quarter revisions last 30 days: 3 up, 0 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Downtrend: below 50D and 200D MA, RSI 35 (neutral), MACD below signal (bearish), nearest resistance 2.3% above (384.09), nearest support 2.9% below (364.70). ATR 2.9% of price.\n- Support 364.70, 356.34, 343.04; resistance 384.09, 391.77, 411.12; 52-week range 297.13-453.01\n- Bollinger %B 0.02, MACD hist -2.685, ATR 2.92% of price\n- Relative strength 3M: ticker -2.2%; vs XLK (Technology) +9.3 pts, vs SPY -10.6 pts\n- Relative strength 1Y: ticker +9.5%; vs XLK (Technology) +23.9 pts, vs SPY +4.0 pts\n\nOwnership: institutions 67.08%, insiders 5.19%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 1 buys / 5 sells; net -265,114 shares, net $-42,073,898\n\nHeadlines, last 7 days (2):\n- [mock] NVDA announces new product line (MOCK)\n- [mock] Analyst downgrades NVDA on valuation (MOCK)",
+    "regime": "Risk-off (MOCK demo)",
+    "earnings_soon": null
+   }
+  },
+  {
+   "hash": "6aef1b75282c1c8e40cfbc09b876b7f33292ab4be2a239a76917d8c10bb4d3e4",
+   "kind": "analyst",
+   "as_of": "2026-11-17",
+   "tickers": [
+    "MSFT"
+   ],
+   "live": false,
+   "regime": "Neutral",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "MSFT",
+    "as_of": "2026-11-17",
+    "fact_sheet": "Ticker: MSFT  (data as of US close 2026-11-17)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"MSFT Holdings Inc. (MOCK)\", \"sector\": \"Technology\", \"industry\": \"Software - Infrastructure\", \"market_cap\": 2993257672870.8457, \"pe_ttm\": 43.2113, \"pe_fwd\": 40.9631, \"eps_ttm\": 6.8823, \"price_to_book\": 25.9073, \"dividend_yield\": 1.3499, \"beta\": 1.7022, \"gross_margin\": 0.6126, \"operating_margin\": 0.256, \"profit_margin\": 0.3891, \"revenue_growth\": 0.2382, \"earnings_growth\": -0.1683, \"roe\": 0.2954, \"debt_to_equity\": 18.3875, \"free_cash_flow\": 74926129659.635, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 12}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 81596.0, \"gross_profit\": 32892.0, \"operating_income\": 17512.0, \"net_income\": 13432.0}, \"2023\": {\"revenue\": 88238.0, \"gross_profit\": 37583.0, \"operating_income\": 24818.0, \"net_income\": 20406.0}, \"2024\": {\"revenue\": 100431.0, \"gross_profit\": 45151.0, \"operating_income\": 28423.0, \"net_income\": 23401.0}, \"2025\": {\"revenue\": 104965.0, \"gross_profit\": 59078.0, \"operating_income\": 38866.0, \"net_income\": 33618.0}}}\n\nMARKET CONTEXT (MOCK demo): Neutral (MOCK demo)\n\nPeers (peers.json): AAPL, GOOGL, AMZN, ORCL, CRM; sector Technology, benchmark XLK\n- Market cap: $3.0T vs peer median $1.9T -> above\n- 1M %: -3.6% vs peer median -2.3% -> below (worse)\n- 3M %: -14.5% vs peer median -17.2% -> above (better)\n- 1Y %: -6.9% vs peer median -8.0% -> above (better)\n- P/E (ttm): 43.2x vs peer median 28.1x -> above\n- Fwd P/E: 41.0x vs peer median 37.2x -> above\n- EV/EBITDA: 30.8x vs peer median 28.8x -> above\n- Rev growth %: 23.8% vs peer median 18.3% -> above (better)\n- Gross margin %: 61.3% vs peer median 62.1% -> below (worse)\n- Op margin %: 25.6% vs peer median 18.8% -> above (better)\n- Net margin %: 38.9% vs peer median 13.2% -> above (better)\n- ROE %: 29.5% vs peer median 35.4% -> below (worse)\n- Debt/equity %: 18.4% vs peer median 123.1% -> below (better)\n- Div yield %: 1.3% vs peer median 2.0% -> below\n- Own P/E history (4 fiscal year-ends): range 17.7-42.9x, median 31.6x; current 43.2x\n\nEarnings: next report 2026-12-27 (after close), in 27 days / 20 trading days\n- Last 8 quarters: beat rate 88.0%, average surprise 3.71%, average next-session move 0.8% (average absolute move 1.75%)\n- By quarter (date: surprise / move): 2026-09-25: -8.33% / 4.07%; 2026-06-26: 3.02% / 2.25%; 2026-03-27: 2.2% / 1.02%; 2025-12-26: 18.37% / -1.22%; 2025-09-26: 5.18% / -0.82%; 2025-06-27: 1.31% / -0.89%; 2025-03-28: 5.19% / 2.88%; 2024-12-27: 2.73% / -0.86%\n- Current-quarter EPS estimate 2.94 vs 2.79 90 days ago (+5.4%)\n- Current-quarter revisions last 30 days: 3 up, 4 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Downtrend: below 50D and 200D MA, RSI 45 (neutral), MACD bearish crossover 3 days ago, nearest resistance 4.0% above (210.37), nearest support 4.6% below (192.93). ATR 2.7% of price.\n- Support 192.93; resistance 210.37, 220.42, 232.78; 52-week range 192.93-254.49\n- Bollinger %B 0.43, MACD hist -0.209, ATR 2.74% of price\n- Relative strength 3M: ticker -14.5%; vs XLK (Technology) -3.1 pts, vs SPY -22.9 pts\n- Relative strength 1Y: ticker -6.9%; vs XLK (Technology) +7.5 pts, vs SPY -12.4 pts\n\nOwnership: institutions 74.54%, insiders 5.63%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 3 buys / 5 sells; net -78,659 shares, net $-35,562,059\n\nHeadlines, last 7 days (2):\n- [mock] MSFT announces new product line (MOCK)\n- [mock] Analyst downgrades MSFT on valuation (MOCK)",
+    "regime": "Neutral (MOCK demo)",
+    "earnings_soon": null
+   }
+  },
+  {
+   "hash": "f20ecf8280a7d7e44484b41ad38055cdc68a55c6b1c04964625e9fafdd453283",
+   "kind": "analyst",
+   "as_of": "2026-11-27",
+   "tickers": [
+    "AAPL"
+   ],
+   "live": false,
+   "regime": "Risk-on",
+   "payload": {
+    "kind": "analyst",
+    "ticker": "AAPL",
+    "as_of": "2026-11-27",
+    "fact_sheet": "Ticker: AAPL  (data as of US close 2026-11-27)\n\nStock metrics:\n{\"last_close\": 277.39, \"ret_1m_%\": -14.98, \"ret_3m_%\": -29.02, \"ret_6m_%\": -35.1, \"ret_1y_%\": -32.23, \"vol_1m_ann_%\": 30.1, \"vol_1y_ann_%\": 25.6, \"vs_50d_ma_%\": -17.17, \"vs_200d_ma_%\": -28.21, \"from_52w_high_%\": -39.44, \"from_52w_low_%\": 0.0, \"max_drawdown_1y_%\": -39.44}\nSPY (S&P 500) metrics for comparison:\n{\"last_close\": 218.61, \"ret_1m_%\": 11.31, \"ret_3m_%\": -6.84, \"ret_6m_%\": -40.95, \"ret_1y_%\": -54.66, \"vol_1m_ann_%\": 35.0, \"vol_1y_ann_%\": 39.9, \"vs_50d_ma_%\": 11.6, \"vs_200d_ma_%\": -27.88, \"from_52w_high_%\": -58.16, \"from_52w_low_%\": 28.25, \"max_drawdown_1y_%\": -67.38}\nStock minus SPY (percentage points):\n{\"vs_spy_1m_%\": -26.29, \"vs_spy_3m_%\": -22.18, \"vs_spy_6m_%\": 5.85, \"vs_spy_1y_%\": 22.43}\n\nFundamentals (Yahoo Finance; margins, growth and ROE are fractions (0.25 = 25%); dividend_yield is already in %):\n{\"profile\": {\"name\": \"AAPL Holdings Inc. (MOCK)\", \"sector\": \"Technology\", \"industry\": \"Consumer Electronics\", \"market_cap\": 1483994022922.8057, \"pe_ttm\": 28.0551, \"pe_fwd\": 36.6999, \"eps_ttm\": 3.0671, \"price_to_book\": 17.5816, \"dividend_yield\": 1.1614, \"beta\": 1.9334, \"gross_margin\": 0.5354, \"operating_margin\": 0.1639, \"profit_margin\": 0.1, \"revenue_growth\": 0.2223, \"earnings_growth\": 0.5198, \"roe\": 0.3215, \"debt_to_equity\": 115.1005, \"free_cash_flow\": 28815369207.6688, \"analyst_rating\": \"buy\", \"analyst_target\": null, \"analyst_count\": 23}, \"source\": \"mock\", \"annual_income_statement_usd_millions\": {\"2022\": {\"revenue\": 136435.0, \"gross_profit\": 59659.0, \"operating_income\": 33639.0, \"net_income\": 26818.0}, \"2023\": {\"revenue\": 156163.0, \"gross_profit\": 66739.0, \"operating_income\": 37694.0, \"net_income\": 29886.0}, \"2024\": {\"revenue\": 153719.0, \"gross_profit\": 80530.0, \"operating_income\": 49974.0, \"net_income\": 42288.0}, \"2025\": {\"revenue\": 182833.0, \"gross_profit\": 99525.0, \"operating_income\": 67564.0, \"net_income\": 58422.0}}}\n\nMARKET CONTEXT (MOCK demo): Risk-on (MOCK demo)\n\nPeers (peers.json): MSFT, GOOGL, AMZN, META, DELL; sector Technology, benchmark XLK\n- Market cap: $1.5T vs peer median $1.9T -> below\n- 1M %: -3.3% vs peer median -3.6% -> above (better)\n- 3M %: -17.2% vs peer median -14.5% -> below (worse)\n- 1Y %: -10.4% vs peer median -6.9% -> below (worse)\n- P/E (ttm): 28.1x vs peer median 43.2x -> below\n- Fwd P/E: 36.7x vs peer median 37.9x -> below\n- EV/EBITDA: 8.5x vs peer median 30.0x -> below\n- Rev growth %: 22.2% vs peer median 23.8% -> below (worse)\n- Gross margin %: 53.5% vs peer median 53.7% -> below (worse)\n- Op margin %: 16.4% vs peer median 23.1% -> below (worse)\n- Net margin %: 10.0% vs peer median 15.8% -> below (worse)\n- ROE %: 32.1% vs peer median 29.5% -> above (better)\n- Debt/equity %: 115.1% vs peer median 88.2% -> above (worse)\n- Div yield %: 1.2% vs peer median 1.4% -> below\n- Own P/E history (4 fiscal year-ends): range 24.7-43.4x, median 34.6x; current 28.1x\n\nEarnings: next report 2027-01-30 (after close), in 61 days / 45 trading days\n- Last 8 quarters: beat rate 88.0%, average surprise 6.58%, average next-session move -0.8% (average absolute move 1.73%)\n- By quarter (date: surprise / move): 2026-10-30: 6.02% / -3.0%; 2026-07-31: 11.05% / -2.82%; 2026-05-01: -0.66% / -2.94%; 2026-01-30: 7.59% / 1.26%; 2025-10-31: 0.7% / -1.36%; 2025-08-01: 0.72% / 1.07%; 2025-05-02: 13.08% / 0.86%; 2025-01-31: 14.18% / 0.52%\n- Current-quarter EPS estimate 1.78 vs 1.69 90 days ago (+5.3%)\n- Current-quarter revisions last 30 days: 7 up, 3 down\n- Rating changes (90 days): 2026-11-25 Mock Securities up to Buy; 2026-10-21 Example Capital down to Neutral\n\nTechnicals (as of 2026-11-27): Downtrend: below 50D and 200D MA, RSI 44 (neutral), MACD bullish crossover 5 days ago, nearest resistance 0.8% above (798.98), nearest support 3.2% below (767.51). ATR 3.2% of price.\n- Support 767.51; resistance 798.98, 820.13, 837.53; 52-week range 709.39-973.46\n- Bollinger %B 0.4, MACD hist 1.278, ATR 3.2% of price\n- Relative strength 3M: ticker -17.2%; vs XLK (Technology) -5.8 pts, vs SPY -25.7 pts\n- Relative strength 1Y: ticker -10.4%; vs XLK (Technology) +4.1 pts, vs SPY -15.9 pts\n\nOwnership: institutions 53.8%, insiders 0.65%\n- Top holders: Mock Vanguard Group 9.0%, Mock BlackRock 4.5%, Mock State Street 3.0%\n- Insiders last 6 months: 1 buys / 6 sells; net -80,215 shares, net $-14,151,044\n\nHeadlines, last 7 days (2):\n- [mock] AAPL announces new product line (MOCK)\n- [mock] Analyst downgrades AAPL on valuation (MOCK)",
+    "regime": "Risk-on (MOCK demo)",
+    "earnings_soon": null
+   }
+  }
+ ]
+}

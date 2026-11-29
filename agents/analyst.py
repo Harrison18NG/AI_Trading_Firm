@@ -21,9 +21,10 @@ import company_data
 import config
 import market_data
 import market_pulse
+import prompts_lib
 import research_data
 
-ANALYST_MODEL = config.RESEARCH_MODEL
+ANALYST_MODEL = config.RESEARCH_MODEL   # the .env default; the model in use is config.agent_model("analyst")
 EARNINGS_RULE_DAYS = 3   # earnings within this many trading days -> say so and lower conviction by 1
 
 
@@ -165,52 +166,16 @@ def fact_sheet(data, context=""):
 # --------------------------------------------------------------------------
 # Steps 2 and 3: Claude
 # --------------------------------------------------------------------------
-INTERPRET_PROMPT = """You are a buy-side equity analyst. Read the fact sheet and interpret it.
-Use ONLY the fact sheet. Cite the exact numbers. Do not invent financials, earnings or prices.
+INTERPRET_PROMPT = prompts_lib.load("analyst_interpret", "v1")   # prompts/agents/analyst_interpret_v1.md
 
-Be brief: each value ONE sentence under 35 words; each list at most 3 items.
-Reply with ONLY the JSON object, no preamble, no markdown fences:
-{"trend": "...", "momentum": "...", "relative_strength": "...", "risk_volatility": "...",
- "valuation_vs_peers": "...", "earnings_track_record": "...", "technical_levels": "...",
- "ownership_insiders": "...", "market_context": "...",
- "news_catalysts_positive": ["..."], "news_catalysts_negative": ["..."],
- "missing_information": ["what an analyst would still need to know"]}"""
-
-THESIS_PROMPT = """You are the senior analyst at a small paper-trading firm. Using the fact sheet and the
-junior analyst's interpretation, write a concise research note for the portfolio manager.
-Use ONLY the information given. Cite numbers. Be balanced and honest about what is unknown.
-Use the fundamentals, the peer comparison, the earnings record, the technical levels, ownership and the
-market context where provided. No price target of your own; you may mention the Wall Street consensus
-target if it is in the data. Valuation multiples being lower or higher than peers is not automatically
-good or bad: explain it against growth and margins.
-
-If the fact sheet says earnings are due within 3 trading days, say so explicitly in the Summary. Give the
-conviction you would have WITHOUT that event: the firm's code then lowers it by 1 automatically.
-
-Keep the whole note under about 800 words: 2-5 tight bullets per section, the key numbers only.
-Always finish with the <proposal> block.
-
-Write the note in Markdown with exactly these sections:
-## Summary  (2-3 sentences, then a line: **View:** Bullish/Neutral/Bearish · **Conviction:** n/5)
-## Valuation vs peers
-## Earnings track record and upcoming catalyst
-## Technical picture
-## Bull case
-## Bear case
-## What would change this view
-## Data limitations
-
-Then, after the note, on its own line, a trade proposal as JSON inside <proposal></proposal> tags:
-<proposal>{"action": "BUY" | "SELL" | "NONE", "conviction": 1-5, "thesis": "1-2 sentences",
-"evidence": ["number-based point", "number-based point"], "risks": "..."}</proposal>
-Use "NONE" unless the evidence is clear. SELL only makes sense for a stock the firm might hold."""
+THESIS_PROMPT = prompts_lib.load("analyst_thesis", "v1")         # prompts/agents/analyst_thesis_v1.md
 
 
 def _ask(system, user, max_tokens):
     import anthropic
 
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
-    resp = client.messages.create(model=ANALYST_MODEL, max_tokens=max_tokens, system=system,
+    resp = client.messages.create(model=config.agent_model("analyst"), max_tokens=max_tokens, system=system,
                                   messages=[{"role": "user", "content": user}])
     text = "".join(b.text for b in resp.content if b.type == "text")
     return text, {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens,
@@ -313,9 +278,10 @@ def run(ticker, context="", mock=False):
     if mock:
         obs, note, proposal = _mock_note(data)
     else:
-        obs_text, u1 = _ask(INTERPRET_PROMPT, sheet, 3000)
+        version = config.prompt_version("analyst")
+        obs_text, u1 = _ask(prompts_lib.load("analyst_interpret", version), sheet, 3000)
         obs = _json(obs_text)
-        thesis_text, u2 = _ask(THESIS_PROMPT,
+        thesis_text, u2 = _ask(prompts_lib.load("analyst_thesis", version),
                                f"FACT SHEET\n{sheet}\n\nJUNIOR ANALYST INTERPRETATION\n{json.dumps(obs, indent=1)}", 5000)
         note, proposal = parse_proposal(thesis_text)
         usage = {k: u1[k] + u2[k] for k in usage}

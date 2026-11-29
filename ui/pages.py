@@ -377,9 +377,9 @@ def settings():
             [(k, "set" if k not in config.missing_keys() else "MISSING")
              for k in ("ANTHROPIC_API_KEY", "ALPACA_API_KEY", "ALPACA_SECRET_KEY")], cols=1))
     with b:
-        T.card("Agents", T.stat_grid([("Research / Analyst", config.RESEARCH_MODEL),
-                                      ("Reports", config.REPORT_MODEL), ("Debaters", config.DEBATE_MODEL),
-                                      ("Debate judge", config.JUDGE_MODEL)], cols=1))
+        T.card("Agents", T.stat_grid([("Research", f"{config.agent_model('research')} · prompt {config.prompt_version('research')}"), ("Analyst", config.agent_model("analyst")),
+                                      ("Reports", config.REPORT_MODEL), ("Debaters", config.agent_model("debate")),
+                                      ("Debate judge", config.agent_model("debate", "judge_model"))], cols=1))
     st.caption("Change the models in .env, then restart the app. Light/dark theme: app menu ⋮ › Settings › Theme. "
                "Mock mode: the ⚙ menu in the header.")
 

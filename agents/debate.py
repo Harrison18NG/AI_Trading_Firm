@@ -16,6 +16,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 
 import config
+import prompts_lib
 from agents import analyst
 
 MAX_ROUNDS = 2
@@ -219,49 +220,13 @@ def parse_verdict(note):
 # --------------------------------------------------------------------------
 # Prompts
 # --------------------------------------------------------------------------
-JSON_CASE = ('{"stance": "%s", "headline": "...", "arguments": [{"point": "...", "evidence": "...", '
-             '"strength": 1-5}], "biggest_risk_to_my_case": "...", "confidence": 1-5}')
+JSON_CASE = prompts_lib.load("debate_case_schema", "v1")       # prompts/agents/debate_*_v1.md
 
-OPENING_PROMPT = """You are the {title} analyst at a small paper-trading firm, in a structured debate about {ticker}.
-Argue the {title} case as strongly as the facts honestly allow.
-Rules:
-- Use ONLY the fact sheet. No invented prices, earnings, news or price targets.
-- Give 3-5 arguments. Each "evidence" must quote specific numbers or facts from the fact sheet, copied exactly as
-  written there (do not recompute, re-round or convert them).
-- Be brief: "point" under 15 words, "evidence" under 30 words, "headline" one sentence.
-- strength: 1 (weak) to 5 (decisive). confidence: how strong your whole case is, 1-5. Be honest.
-Reply with ONLY the JSON object, no preamble, no markdown fences: {schema}"""
+OPENING_PROMPT = prompts_lib.load("debate_opening", "v1")
 
-REBUTTAL_PROMPT = """You are the {title} analyst in a structured debate about {ticker}. You have seen the opposing
-{other} case{extra}. Rebut its strongest points using ONLY the fact sheet, quoting numbers exactly as written there.
-Concede points that are simply true: honesty wins debates here. 2-4 rebuttals, each "response" under 40 words.
-Reply with ONLY the JSON object, no preamble, no markdown fences:
-{{"rebuttals": [{{"against": "<their point>", "response": "...", "evidence": "..."}}], "concessions": ["points I accept"]}}"""
+REBUTTAL_PROMPT = prompts_lib.load("debate_rebuttal", "v1")
 
-JUDGE_PROMPT = """You are the senior Portfolio Manager of a small paper-trading firm, judging a Bull vs Bear debate
-about {ticker}. Decide on the evidence, not on rhetoric. Use ONLY the fact sheet and the debate.
-- A fact-check (done by code) marks claims whose numbers do not appear in the fact sheet as UNVERIFIED.
-  Do not rely on unverified claims; you may note them.
-- Valuation multiples being lower or higher than peers is not automatically good or bad.
-- No price targets of your own. Scenarios describe what would have to happen, with signposts to watch.
-- If the fact sheet says earnings are due within 3 trading days, say so in the Verdict. Give the conviction you
-  would have WITHOUT that event: the firm's code lowers it by 1 automatically.
-- If the debate is close, call it a Draw and propose NONE.
-{challenge}Keep the note under about 900 words. Always finish with the <proposal> block.
-
-Markdown with exactly these sections:
-## Verdict  (2-3 sentences, then a line: **View:** Bullish/Neutral/Bearish · **Conviction:** n/5 · **Winner of the debate:** Bull/Bear/Draw)
-## Strongest bull arguments
-## Strongest bear arguments
-## Where the debate was decided  (the 1-3 points that tipped it, and why)
-## Scenarios  (bull / base / bear: what would have to happen and the signposts to watch)
-{changes}## What would change this view
-## Data limitations
-
-Then, on its own line, a trade proposal as JSON inside <proposal></proposal> tags:
-<proposal>{{"action": "BUY" | "SELL" | "NONE", "conviction": 1-5, "thesis": "1-2 sentences",
-"evidence": ["number-based point", "number-based point"], "risks": "..."}}</proposal>
-SELL only makes sense for a stock the firm might hold."""
+JUDGE_PROMPT = prompts_lib.load("debate_judge", "v1")
 
 
 def _title(side):
@@ -417,6 +382,11 @@ def run(ticker, context="", rounds=None, mock=False, previous=None, user_case=No
     """previous: {run_id, mode, started_at, view, conviction, excerpt} of your last note on this ticker.
     user_case: {"side": "bull"|"bear", "thesis": str, "conviction": int} to defend your own idea."""
     rounds = clamp_rounds(rounds)
+    version = config.prompt_version("debate")
+    debater, judge_model = config.agent_model("debate"), config.agent_model("debate", "judge_model")
+    opening_p, rebuttal_p, judge_p = (prompts_lib.load(n, version)
+                                      for n in ("debate_opening", "debate_rebuttal", "debate_judge"))
+    case_schema = prompts_lib.load("debate_case_schema", version)
     data = analyst.gather(ticker, mock)
     sheet = analyst.fact_sheet(data, context)
     ticker = data["ticker"]
@@ -437,8 +407,8 @@ def run(ticker, context="", rounds=None, mock=False, previous=None, user_case=No
             extra = ""
             if user_side:
                 extra = f"\n\nTHE OPPOSING CASE YOU MUST ANSWER\n{_case_text(cases[user_side])}"
-            system = OPENING_PROMPT.format(title=_title(s), ticker=ticker, schema=JSON_CASE % s)
-            jobs[s] = (lambda sy=system, ex=extra: _call(config.DEBATE_MODEL, sy, f"FACT SHEET\n{sheet}{ex}",
+            system = opening_p.format(title=_title(s), ticker=ticker, schema=case_schema % s)
+            jobs[s] = (lambda sy=system, ex=extra: _call(debater, sy, f"FACT SHEET\n{sheet}{ex}",
                                                          TOKENS["opening"]))
         for s, (res, err) in _parallel(jobs).items():
             if err:
@@ -461,11 +431,11 @@ def run(ticker, context="", rounds=None, mock=False, previous=None, user_case=No
             for s in ai_sides:
                 earlier = "\n".join(_rebuttal_text([{_other(s): r[_other(s)]}]) for r in rebuttals if _other(s) in r)
                 extra = " and their earlier rebuttals" if earlier else ""
-                system = REBUTTAL_PROMPT.format(title=_title(s), other=_title(_other(s)), ticker=ticker, extra=extra)
+                system = rebuttal_p.format(title=_title(s), other=_title(_other(s)), ticker=ticker, extra=extra)
                 user = (f"FACT SHEET\n{sheet}\n\nYOUR CASE\n{_case_text(cases[s])}\n\n"
                         f"THE OPPOSING CASE\n{_case_text(cases[_other(s)])}"
                         + (f"\n\nTHEIR EARLIER REBUTTALS\n{earlier}" if earlier else ""))
-                jobs[s] = (lambda sy=system, u=user: _call(config.DEBATE_MODEL, sy, u, TOKENS["rebuttal"]))
+                jobs[s] = (lambda sy=system, u=user: _call(debater, sy, u, TOKENS["rebuttal"]))
             for s, (res, err) in _parallel(jobs).items():
                 if err:
                     errors.append(f"{_title(s)} rebuttal {rnd} failed: {err}")
@@ -484,7 +454,7 @@ def run(ticker, context="", rounds=None, mock=False, previous=None, user_case=No
     if user_side:
         challenge = (f"- The {_title(user_side)} case was written by the portfolio manager, who wants to "
                      f"{'BUY' if user_side == 'bull' else 'SELL'}. Judge plainly whether their idea holds up.\n")
-    system = JUDGE_PROMPT.format(ticker=ticker, challenge=challenge,
+    system = judge_p.format(ticker=ticker, challenge=challenge,
                                  changes="## Changes since the last note  (view, conviction and what new facts moved it)\n"
                                  if previous else "")
     unv = "\n".join(f"- {_title(u['side'])}: {u['point']} (numbers not in the fact sheet: {', '.join(u['numbers'])})"
@@ -496,7 +466,7 @@ def run(ticker, context="", rounds=None, mock=False, previous=None, user_case=No
     if mock:
         judge_text = _mock_judge(ticker, cases, previous, user_side)
     else:
-        judge_text, usage = _call(config.JUDGE_MODEL, system, judge_user, TOKENS["judge"])
+        judge_text, usage = _call(judge_model, system, judge_user, TOKENS["judge"])
         steps.append(_step("Judge", usage))
     note, proposal = analyst.parse_proposal(judge_text)
     cut = [s["step"] for s in steps if s["truncated"]]

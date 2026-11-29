@@ -15,6 +15,7 @@ import learn
 from ui import brief, common, header, market_pulse, pages, workspace
 from ui import ask as ask_ui
 from ui import insights as insights_ui
+from ui import model_lab
 from ui import learn as learn_ui
 from ui import theme as T
 
@@ -52,6 +53,7 @@ nav = {
     ],
     "Setup": [
         st.Page(pages.settings, title="Settings", icon=":material/tune:", url_path="settings"),
+        st.Page(model_lab.page, title="Model lab", icon=":material/science:", url_path="model-lab"),
     ],
 }
 for group in nav.values():

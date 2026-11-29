@@ -7,3 +7,4 @@ plotly>=5.20
 yfinance>=0.2.50
 pytest>=8.0
 pillow>=10.1
+# optional: pyyaml>=6  (evals/contestants.yaml is also read by a small built-in reader)

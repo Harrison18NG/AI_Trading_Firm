@@ -93,6 +93,72 @@ def reset_watchlist():
 
 WATCHLIST = watchlist()   # kept for old code; prefer watchlist() so edits apply without a restart
 
+# --- Active model + prompt version per agent (Model lab "Promote") ----------------------------
+# model_settings.json overrides .env, which overrides the defaults above. Written only by promote()/rollback(),
+# never .env. Shape: {"active": {agent: {"model", "judge_model"?, "prompt", "contestant", "at"}}, "history": [...]}
+MODEL_SETTINGS_PATH = BASE_DIR / "model_settings.json"
+AGENT_DEFAULTS = {"research": {"model": RESEARCH_MODEL, "prompt": "v1"},
+                  "analyst": {"model": RESEARCH_MODEL, "prompt": "v1"},
+                  "debate": {"model": DEBATE_MODEL, "judge_model": JUDGE_MODEL, "prompt": "v1"}}
+
+
+def model_settings():
+    if MODEL_SETTINGS_PATH.exists():
+        try:
+            data = json.loads(MODEL_SETTINGS_PATH.read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                return {"active": data.get("active") or {}, "history": data.get("history") or []}
+        except (json.JSONDecodeError, OSError):
+            pass
+    return {"active": {}, "history": []}
+
+
+def _active(agent):
+    return {**AGENT_DEFAULTS[agent], **(model_settings()["active"].get(agent) or {})}
+
+
+def agent_model(agent, role="model"):
+    """The model an agent uses now. role='judge_model' for the debate judge."""
+    return _active(agent).get(role) or AGENT_DEFAULTS[agent].get(role)
+
+
+def prompt_version(agent):
+    return _active(agent).get("prompt") or "v1"
+
+
+def _save_model_settings(data):
+    MODEL_SETTINGS_PATH.write_text(json.dumps(data, indent=1), encoding="utf-8")
+
+
+def promote(agent, model, prompt, contestant, judge_model=None, at=None):
+    """Make a tournament contestant the agent's default. The previous setting goes on the history (for rollback)."""
+    if agent not in AGENT_DEFAULTS:
+        raise ValueError(f"Unknown agent {agent!r}")
+    data = model_settings()
+    new = {"model": model, "prompt": prompt, "contestant": contestant, "at": at}
+    if judge_model:
+        new["judge_model"] = judge_model
+    data["history"].append({"agent": agent, "previous": data["active"].get(agent), "new": new, "at": at})
+    data["active"][agent] = new
+    _save_model_settings(data)
+    return new
+
+
+def rollback(agent):
+    """Undo the agent's last promotion. Returns the restored setting (None = back to the .env/default)."""
+    data = model_settings()
+    for i in range(len(data["history"]) - 1, -1, -1):
+        h = data["history"][i]
+        if h["agent"] == agent:
+            data["history"].pop(i)
+            if h["previous"]:
+                data["active"][agent] = h["previous"]
+            else:
+                data["active"].pop(agent, None)
+            _save_model_settings(data)
+            return h["previous"]
+    raise ValueError(f"Nothing to roll back for {agent}.")
+
 MAX_IDEAS = int(os.getenv("MAX_IDEAS", "5"))
 LOOKBACK_DAYS = 120          # calendar days of price history to pull (~80 trading days)
 NEWS_LOOKBACK_HOURS = 48     # how far back to read headlines

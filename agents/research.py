@@ -8,26 +8,9 @@ import json
 import re
 
 import config
+import prompts_lib
 
-SYSTEM_PROMPT = """You are the Research Analyst at a small simulated (paper-trading) equity firm.
-Your job: review today's data for the watchlist and propose at most {max_ideas} trade ideas.
-
-Rules:
-- Use ONLY the data provided. Do not invent prices, earnings or news.
-- Every idea must cite at least two specific numbers from the data table or a headline in "evidence".
-- Allowed actions: BUY (open/add a long) or SELL (close/trim a long). No shorting, no options.
-- Conviction is an integer 1 (weak) to 5 (strong). Be honest: most ideas should be 2-3.
-- It is fine to propose fewer ideas, or none, if nothing stands out.
-- Keep each thesis to 1-2 sentences.
-- Read the MARKET CONTEXT block first (if present). In Risk-off conditions favour defensive ideas
-  (e.g. staples, utilities, health care, or trimming weak longs) and use lower conviction on new BUYs.
-  In Risk-on conditions momentum BUYs are more acceptable. In "market_view", say in plain words how the
-  market context affected your ideas.
-
-Respond with ONLY a JSON object, no other text, in exactly this shape:
-{{"market_view": "<one sentence on overall conditions>",
-  "ideas": [{{"ticker": "AAPL", "action": "BUY", "conviction": 3,
-             "thesis": "...", "evidence": ["...", "..."], "risks": "..."}}]}}"""
+SYSTEM_PROMPT = prompts_lib.load("research", "v1")   # the text lives in prompts/agents/research_v1.md
 
 
 def build_user_message(snapshot, headlines, as_of, market=None):
@@ -98,9 +81,9 @@ def run(snapshot, headlines, as_of, mock=False, market=None):
 
         client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
         resp = client.messages.create(
-            model=config.RESEARCH_MODEL,
+            model=config.agent_model("research"),
             max_tokens=2000,
-            system=SYSTEM_PROMPT.format(max_ideas=config.MAX_IDEAS),
+            system=prompts_lib.load("research", config.prompt_version("research")).format(max_ideas=config.MAX_IDEAS),
             messages=[{"role": "user", "content": build_user_message(snapshot, headlines, as_of, market)}],
         )
         raw = "".join(b.text for b in resp.content if b.type == "text")

@@ -1,0 +1,1 @@
+{"stance": "%s", "headline": "...", "arguments": [{"point": "...", "evidence": "...", "strength": 1-5}], "biggest_risk_to_my_case": "...", "confidence": 1-5}

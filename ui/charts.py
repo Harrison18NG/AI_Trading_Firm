@@ -345,6 +345,38 @@ def conviction_bars(by_source, height=HEIGHT["sm"]):
     return fig
 
 
+def cost_quality_scatter(board, height=HEIGHT["md"]):
+    """Model lab: cost per idea (x, US$, log scale) vs quality score (y, 0-100), one labelled point per contestant,
+    coloured by agent (legend). Up and to the left is better."""
+    p = _c()
+    d = board.dropna(subset=["quality"]).copy()
+    d["cost_per_idea"] = d["cost_per_idea"].fillna(d["cost"]).clip(lower=1e-6)
+    colours = dict(zip(["research", "analyst", "debate"], p["series"]))
+    fig = go.Figure()
+    for agent, g in d.groupby("agent"):
+        fig.add_trace(go.Scatter(
+            x=g["cost_per_idea"], y=g["quality"], mode="markers+text", name=agent.title(), text=g["contestant"],
+            textposition=["top center" if i % 2 == 0 else "bottom center" for i in range(len(g))],
+            textfont=dict(color=p["text"], size=11),
+            marker=dict(size=14, color=colours.get(agent, p["bar"]), line=dict(color=p["panel"], width=1)),
+            customdata=list(zip(g["n"], g["fact_check_%"].fillna(-1), g["format_%"].fillna(-1))),
+            hovertemplate=("%{text}<br>Quality %{y:.1f} · cost/idea $%{x:.4f}<br>"
+                           "fact check %{customdata[1]:.0f}% · format %{customdata[2]:.0f}% · n=%{customdata[0]}"
+                           "<extra></extra>")))
+    _style(fig, height)
+    fig.update_layout(hovermode="closest", margin=dict(l=8, r=8, t=28, b=8), showlegend=True)
+    import math
+    lo = math.floor(math.log10(d["cost_per_idea"].min())) if not d.empty else -4
+    hi = math.ceil(math.log10(d["cost_per_idea"].max())) if not d.empty else -1
+    ticks = [10 ** k for k in range(lo, max(hi, lo + 1) + 1)]
+    fig.update_xaxes(type="log", title_text="Cost per idea (US$, log scale)", showspikes=False, showgrid=True,
+                     gridcolor=p["grid"], tickvals=ticks,
+                     ticktext=[f"${t:.{max(0, -k)}f}" for k, t in zip(range(lo, lo + len(ticks)), ticks)],
+                     range=[lo - 0.15, max(hi, lo + 1) + 0.15])
+    fig.update_yaxes(title_text="Quality score", range=[0, 115], tickvals=[0, 20, 40, 60, 80, 100], tickformat=".0f")
+    return fig
+
+
 def financials_chart(fin, height=HEIGHT["sm"]):
     """Revenue and net income per fiscal year (same $ scale, grouped bars)."""
     p = _c()

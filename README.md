@@ -16,7 +16,7 @@ mock mode). The terminal commands below still work and run exactly the same code
 
 **Navigation** is along the top: **Desk** (Morning brief · Market pulse · Watchlist · Workspace · Approvals),
 **Portfolio** (Portfolio · Performance · Insights), **Records** (Reports · Ideas log · Ask your data), **Learn** (Learn · Glossary · Ask the
-tutor · Missions), **Setup** (Settings).
+tutor · Missions), **Setup** (Settings · Model lab).
 
 **The header** sits on every page:
 - **Status chips**: market open/closed, the market regime, MOCK DATA when in mock mode, and "N trades waiting"
@@ -71,6 +71,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
 | Ask your data (plain English -> read-only SQL, chart, table) | ✅ built, eval 25/25 |
 | Insights: calibration + decision coach (5/20/60-day outcomes) | ✅ built, no AI |
 | Public track record (GitHub Pages, share card, weekly post) | ✅ built, no AI |
+| Model lab (model/prompt tournament on frozen inputs, capped cost) | ✅ built (mock-tested; no real run yet) |
 
 ## Setup (Windows + PyCharm)
 
@@ -100,6 +101,8 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
    python main.py ask "Which sector made the most money?"  # Ask your data (~US$0.0002 per question)
    python main.py insights   # is the AI overconfident? your habits (free, no AI; --horizon 5|20|60, --recalc, --demo)
    python main.py publish    # build the public track record in docs/track-record (--push to GitHub, --demo to try)
+   python main.py tournament --set demo --dry-run   # Model lab: estimated cost; --mock for a free fake run
+   python main.py leaderboard                       # the latest tournament's ranking
    python main.py ideas      # see the log
    python main.py rules      # see the current risk rules
    ```
@@ -230,6 +233,78 @@ overconfident 5/5 ideas, chasing and holding losers, so every chart and verdict 
 
 **Read it carefully.** With a handful of ideas, nothing here means much, and the page says so. Calibration
 needs months of history before 5/5 vs 3/5 can be told apart from luck.
+
+## Model lab (which model and prompt is best?)
+
+**Setup › Model lab** runs a *tournament*: several **contestants** (model + prompt version + mode) get the **same
+frozen inputs** and are ranked on quality, accuracy and cost. The best one can be promoted to production.
+
+**1. Frozen inputs.**
+- From now on, every Research, Analyst and debate run saves exactly what it was given in the `eval_inputs` table,
+  with a sha256 hash. That makes every decision replayable on other models.
+- Your own "extra context" is cut off before saving, and debates on your own ideas aren't frozen.
+- Build a set of inputs spread across months and market regimes:
+  ```
+  python tools/build_eval_set.py --backfill                         # freeze past Analyst/debate fact sheets
+  python tools/build_eval_set.py --name nov --research 10 --analyst 6
+  ```
+- `evals/sets/<name>.json` holds the full inputs, so a set is self-contained, and it is checked against its hashes
+  when loaded.
+- Only `demo.json` (built from mock data) is tracked by git.
+
+**2. Contestants.**
+- `evals/contestants.yaml` lists `research_haiku_v1`, `research_sonnet_v1`, `research_sonnet_v2`,
+  `analyst_quick_sonnet` and `debate_haiku_judge_sonnet`.
+- Prompts are versioned like code in `prompts/agents/<agent>_<version>.md`. The original prompts are v1, and the
+  agents load them from these files.
+- `research_v2` is a calibration-aware variant: each conviction level equals a probability of beating SPY.
+
+**3. Run (capped).**
+```
+python main.py tournament --set nov --dry-run          # estimated cost per contestant; nothing is spent
+python main.py tournament --set nov --max-cost 1.50    # real run: hard cap, asks y/n above US$2
+python main.py tournament --set demo --mock            # deterministic fake models: free, for trying it out
+python main.py leaderboard
+```
+- Contestants use the production prompts, parsers and token budgets.
+- Jobs are interleaved input by input, so a run stopped at the cap still compares everyone on the same inputs.
+- Each output stores parsed/format OK, the decisions, evidence, cited numbers checked against the input (the debate
+  fact checker), tokens, cost and latency. The tables are `tournament_runs` and `tournament_outputs`.
+- Spend is also logged as agent `tournament`, so it shows in AI spend.
+
+**4. Scoring.**
+- **Quality** = 40% fact-check pass + 30% format + 30% consistency. Consistency means running twice on 5 inputs:
+  is it the same decision? This is the rank; ties go to the cheaper cost per idea.
+- **Outcomes**: alpha and hit rate 5 or 20 trading days after each input's as_of date, plus the conviction-vs-alpha
+  correlation. They are shown with their n and only count once there are 20 or more.
+
+**5. Leaderboard, Promote, report.**
+- The page shows the leaderboard (filters: eval set, run, agent, horizon), a cost-vs-quality scatter, and two
+  contestants' outputs side by side on the same input.
+- **Promote** writes `model_settings.json`, never `.env`. **Roll back** undoes it. Settings › Agents shows the
+  active models.
+- Every run writes `reports/tournament_<date>.md` with the leaderboard, method and limits.
+
+**Cost of a typical tournament** (dry-run estimates at list prices):
+
+| Contestant | Per input |
+|---|---|
+| Research on Haiku | ≈ US$0.0005 |
+| Research on Sonnet | ≈ US$0.01 |
+| Analyst quick note (Sonnet) | ≈ US$0.03 |
+| Debate (Haiku debaters, Sonnet judge) | ≈ US$0.025 |
+
+The demo-sized set (6 Research and 6 Analyst inputs, all 5 contestants, plus the consistency re-runs) is
+estimated at **US$0.83**. A set of 10 Research and 6 Analyst inputs is about US$1.2, so the default US$1.00 cap
+stops it early unless you raise `--max-cost`.
+
+**Limits, stated in every report:**
+- Samples are small.
+- Inputs from overlapping market periods aren't independent.
+- **Look-ahead risk**: a model may have been trained on information from after a historical input's date. Inputs
+  captured live are clean, and the set file marks which ones are.
+- The fact check verifies numbers, not reasoning.
+- Outcomes need months of data.
 
 ## Public track record (GitHub Pages)
 

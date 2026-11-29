@@ -43,6 +43,13 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   never keys, IDs, raw AI output, $ amounts, or my notes/own theses unless PUBLISH_SHOW_NOTES. Mock is refused
   (`PublishRefused`) unless --demo (synthetic `demo.track_record_inputs`, watermarked). `git_push.py` commits/pushes
   ONLY docs/track-record, never a demo build.
+- Model lab: prompts are versioned files `prompts/agents/<name>_<version>.md` loaded via `prompts_lib.load`; the active
+  model/prompt per agent is `config.agent_model(agent[, "judge_model"])` / `config.prompt_version(agent)`
+  (model_settings.json via promote/rollback > .env > default; never write .env). Every Research/Analyst/debate run
+  freezes its input (`services.freeze_input` -> eval_inputs, sha256; PM context stripped). `analytics/frozen.py`,
+  `analytics/eval_sets.py` (evals/sets/*.json, only demo.json tracked), `analytics/tournament.py` (contestants from
+  evals/contestants.yaml, runners reusing agent parsers, MockLLM, estimate/cap, scoring, report). Real tournaments
+  cost money: always --dry-run first and get the user's OK. UI `ui/model_lab.py` never runs a tournament.
 - `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
 - `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
   components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
@@ -53,7 +60,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 

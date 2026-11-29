@@ -91,6 +91,54 @@ CREATE TABLE IF NOT EXISTS idea_outcomes (    -- fixed-horizon results (Insights
     ret_60 REAL, spy_60 REAL, alpha_60 REAL
 );
 
+-- Model lab (analytics/tournament.py): frozen inputs, so every AI decision can be replayed on other models
+CREATE TABLE IF NOT EXISTS eval_inputs (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    kind       TEXT NOT NULL,                -- research | analyst
+    tickers    TEXT,                         -- comma-separated
+    as_of      TEXT,                         -- data date (US close) the AI saw
+    payload    TEXT NOT NULL,                -- JSON: exactly what the prompt was built from
+    hash       TEXT NOT NULL UNIQUE,         -- sha256 of the canonical payload (dedupe + integrity)
+    mock       INTEGER NOT NULL DEFAULT 0,
+    source_run_id INTEGER                    -- the run that used it (if known)
+);
+
+CREATE TABLE IF NOT EXISTS tournament_runs (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at  TEXT NOT NULL,
+    set_name    TEXT NOT NULL,
+    mock        INTEGER NOT NULL DEFAULT 0,
+    contestants TEXT,                        -- JSON list of contestant specs
+    max_cost    REAL,
+    est_cost    REAL,
+    spent       REAL DEFAULT 0,
+    status      TEXT                         -- running | done | stopped_at_cap | failed
+);
+
+CREATE TABLE IF NOT EXISTS tournament_outputs (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id        INTEGER NOT NULL REFERENCES tournament_runs(id),
+    contestant    TEXT NOT NULL,
+    agent         TEXT NOT NULL,
+    input_hash    TEXT NOT NULL,
+    as_of         TEXT,
+    rep           INTEGER NOT NULL DEFAULT 1,   -- 2 = consistency re-run on the same input
+    parsed_ok     INTEGER,
+    format_ok     INTEGER,
+    n_ideas       INTEGER,
+    decisions     TEXT,                      -- JSON [{ticker, action, conviction}]
+    evidence_count INTEGER,
+    claims_checked INTEGER,
+    claims_unverified INTEGER,
+    input_tokens  INTEGER,
+    output_tokens INTEGER,
+    cost          REAL,
+    latency_s     REAL,
+    raw           TEXT,
+    error         TEXT
+);
+
 CREATE TABLE IF NOT EXISTS model_prices (     -- US$ per million tokens, synced from config.MODEL_PRICES
     model        TEXT PRIMARY KEY,
     input_per_m  REAL NOT NULL,
@@ -108,7 +156,7 @@ CREATE TABLE IF NOT EXISTS ask_feedback (     -- thumbs up/down on 'Ask your dat
 
 # Analysis views for 'Ask your data' and Power BI (business-friendly, documented in analytics/schema.md).
 # Recreated only when VIEWS_VERSION changes (stored in app_settings), never on every connect.
-VIEWS_VERSION = "ask-v2"
+VIEWS_VERSION = "ask-v3"
 VIEWS = """
 DROP VIEW IF EXISTS v_ideas;
 CREATE VIEW v_ideas AS
@@ -171,7 +219,7 @@ SELECT r.id AS run_id, r.mock, r.agent, r.model, r.started_at,
        date(r.started_at) AS run_date, substr(r.started_at, 1, 7) AS run_month,
        COALESCE(r.input_tokens, 0) AS input_tokens, COALESCE(r.output_tokens, 0) AS output_tokens,
        CASE
-         WHEN r.agent = 'debate' AND json_valid(r.raw_output)
+         WHEN r.agent IN ('debate', 'tournament') AND json_valid(r.raw_output)
               AND json_extract(r.raw_output, '$.usage.cost') IS NOT NULL
            THEN json_extract(r.raw_output, '$.usage.cost')
          ELSE (COALESCE(r.input_tokens, 0) * COALESCE(p.input_per_m, d.input_per_m)

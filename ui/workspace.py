@@ -163,7 +163,7 @@ def _tab_research(ticker, mock):
                                      key="ws_ai_rounds") or 1
         st.caption("A Bull and a Bear analyst argue from the same facts, code checks every number they cite, and a "
                    "senior Portfolio Manager judge decides. Debaters on "
-                   f"{config.DEBATE_MODEL}, judge on {config.JUDGE_MODEL}.")
+                   f"{config.agent_model('debate')}, judge on {config.agent_model('debate', 'judge_model')}.")
     else:
         st.caption("The Analyst agent: gather data (prices, fundamentals, peers, earnings, technicals, ownership, "
                    "market regime, news) → interpret → write the thesis.")

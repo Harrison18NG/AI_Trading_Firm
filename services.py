@@ -4,6 +4,7 @@ call these functions, so they always behave the same way.
 Every function takes mock=True/False. Mock = fake data, no AI, no keys, free.
 """
 import json
+import re
 
 import pandas as pd
 
@@ -40,9 +41,11 @@ def run_research(mock=False):
         market, regime = None, None
     result = research.run(snapshot, headlines, as_of, mock=mock, market=market)
     conn = db.connect()
-    run_id = db.log_run(conn, "research", None if mock else config.RESEARCH_MODEL, mock, result["usage"],
+    run_id = db.log_run(conn, "research", None if mock else config.agent_model("research"), mock, result["usage"],
                         json.dumps({"market_view": result["market_view"], "regime": regime, "raw": result["raw"]}))
     db.save_ideas(conn, run_id, result["ideas"], snapshot["last_close"].to_dict())
+    from analytics import frozen
+    freeze_input(frozen.research_payload(snapshot, headlines, as_of, market, config.MAX_IDEAS), mock, run_id)
     return {**result, "run_id": run_id, "as_of": as_of, "n_tickers": len(snapshot), "n_headlines": len(headlines),
             "regime": regime}
 
@@ -581,7 +584,7 @@ def ai_spend(mock=False, month=None):
     total, by_agent = 0.0, {}
     for r in rows:
         cost = None
-        if r["agent"] == "debate":
+        if r["agent"] in ("debate", "tournament"):
             try:
                 cost = (json.loads(r["raw_output"]).get("usage") or {}).get("cost")
             except (json.JSONDecodeError, TypeError):
@@ -687,11 +690,221 @@ def run_analyst(ticker, context="", mock=False):
     require_keys(mock)
     r = analyst.run(ticker, context, mock)
     conn = db.connect()
-    run_id = db.log_run(conn, "analyst", None if mock else analyst.ANALYST_MODEL, mock, r["usage"], json.dumps({
+    run_id = db.log_run(conn, "analyst", None if mock else config.agent_model("analyst"), mock, r["usage"], json.dumps({
         "ticker": r["ticker"], "as_of": r["as_of"], "note": r["note"], "proposal": r["proposal"],
         "observations": r["observations"], "fact_sheet": r["fact_sheet"], "context": context,
         "last_close": r["data"]["stock"]["last_close"]}))
+    _freeze_sheet(r, mock, run_id)
     return {**r, "run_id": run_id}
+
+
+def _freeze_sheet(r, mock, run_id):
+    from agents import analyst
+    from analytics import frozen
+
+    freeze_input(frozen.analyst_payload(r["ticker"], r["as_of"], r["fact_sheet"],
+                                        (r["data"].get("regime") or {}).get("summary"),
+                                        analyst.earnings_soon(r["data"])), mock, run_id)
+
+
+# --------------------------------------------------------------------------
+# Model lab: eval sets, tournaments, leaderboard, promote
+# --------------------------------------------------------------------------
+def eval_input_rows(kind, mock=False):
+    rows = db.connect().execute("SELECT created_at, as_of, payload FROM eval_inputs WHERE kind=? AND mock=? ORDER BY id",
+                                (kind, int(mock))).fetchall()
+    return [{"created_at": r["created_at"], "as_of": r["as_of"], "payload": json.loads(r["payload"])} for r in rows]
+
+
+def backfill_eval_inputs(mock=False):
+    """Freeze the fact sheets of past Analyst and debate runs (they were logged in runs.raw_output). Returns how many
+    new inputs were added. Research runs before this feature did not keep their snapshot, so they can't be backfilled."""
+    from analytics import frozen
+
+    conn = db.connect()
+    before = conn.execute("SELECT COUNT(*) FROM eval_inputs").fetchone()[0]
+    for r in conn.execute("SELECT id, raw_output FROM runs WHERE agent IN ('analyst', 'debate') AND mock=?",
+                          (int(mock),)).fetchall():
+        try:
+            raw = json.loads(r["raw_output"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        if not raw.get("fact_sheet") or raw.get("user_side"):
+            continue
+        m = re.search(r"MARKET CONTEXT[^\n]*", raw["fact_sheet"]) if raw.get("fact_sheet") else None
+        p = frozen.analyst_payload(raw.get("ticker"), raw.get("as_of"), raw["fact_sheet"], m.group(0) if m else None)
+        p["backfilled"] = True
+        freeze_input(p, mock, r["id"])
+    return conn.execute("SELECT COUNT(*) FROM eval_inputs").fetchone()[0] - before
+
+
+def build_eval_set(name, n_research=10, n_analyst=6, mock=False):
+    from analytics import eval_sets
+
+    s = eval_sets.make_set(name, eval_input_rows("research", mock), eval_input_rows("analyst", mock),
+                           n_research, n_analyst, mock)
+    return s, eval_sets.save_set(s)
+
+
+def tournament_contestants(only=None):
+    from analytics import tournament as tn
+
+    cs = tn.load_contestants()
+    if only:
+        wanted = {x.strip() for x in only.split(",")} if isinstance(only, str) else set(only)
+        cs = [c for c in cs if c["name"] in wanted or c["agent"] in wanted]
+    return cs
+
+
+def tournament_estimate(set_name, only=None):
+    from analytics import eval_sets
+    from analytics import tournament as tn
+
+    s = eval_sets.load_set(set_name)
+    return tn.estimate(tournament_contestants(only), s["inputs"])
+
+
+def run_tournament(set_name, mock=False, max_cost=None, only=None, confirm=None):
+    """Run a capped tournament on an eval set. confirm(estimate) is asked when the estimate is above US$2 (real runs);
+    returning False cancels. Mock runs use a deterministic fake model: free, no AI. Returns {run_id, status, ...}."""
+    from analytics import eval_sets
+    from analytics import tournament as tn
+
+    if not mock and not config.ANTHROPIC_API_KEY:
+        raise MissingKeys("Missing in .env: ANTHROPIC_API_KEY. Needed for a real tournament (or use --mock).")
+    s = eval_sets.load_set(set_name)
+    contestants = tournament_contestants(only)
+    max_cost = tn.DEFAULT_MAX_COST if max_cost is None else float(max_cost)
+    est = tn.estimate(contestants, s["inputs"])
+    if not mock and est["total"] > tn.CONFIRM_ABOVE and not (confirm and confirm(est)):
+        return {"run_id": None, "status": "cancelled", "estimate": est, "spent": 0.0}
+    conn = db.connect()
+    run_id = conn.execute(
+        "INSERT INTO tournament_runs (created_at, set_name, mock, contestants, max_cost, est_cost, spent, status) "
+        "VALUES (?, ?, ?, ?, ?, ?, 0, 'running')",
+        (db.now_utc(), set_name, int(mock), json.dumps(contestants), max_cost, est["total"])).lastrowid
+    conn.commit()
+
+    def store(c, inp, rep, out):
+        conn.execute(
+            "INSERT INTO tournament_outputs (run_id, contestant, agent, input_hash, as_of, rep, parsed_ok, format_ok, "
+            "n_ideas, decisions, evidence_count, claims_checked, claims_unverified, input_tokens, output_tokens, cost, "
+            "latency_s, raw, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, c["name"], c["agent"], inp["hash"], inp.get("as_of"), rep, out["parsed_ok"], out["format_ok"],
+             out["n_ideas"], json.dumps(out["decisions"]), out["evidence_count"], out["claims_checked"],
+             out["claims_unverified"], out["input_tokens"], out["output_tokens"], out["cost"], out["latency_s"],
+             (out.get("raw") or "")[:20000], out.get("error")))
+        # also in runs, so the spend shows in AI spend (cost stored: contestants mix models)
+        db.log_run(conn, "tournament", None if mock else c["model"], mock,
+                   {"input_tokens": out["input_tokens"], "output_tokens": out["output_tokens"]},
+                   json.dumps({"tournament_run": run_id, "contestant": c["name"], "input": inp["hash"][:12],
+                               "usage": {"cost": out["cost"]}}))
+        conn.commit()
+
+    call_for = (lambda c, payload, rep: tn.MockLLM(c, payload, rep)) if mock else (lambda c, payload, rep: tn.anthropic_call)
+    res = tn.run(contestants, s["inputs"], call_for, max_cost, store)
+    conn.execute("UPDATE tournament_runs SET spent=?, status=? WHERE id=?", (res["spent"], res["status"], run_id))
+    conn.commit()
+    report = write_tournament_report(run_id)
+    return {"run_id": run_id, "estimate": est, **res, "report": report}
+
+
+def tournament_runs(mock=False):
+    return pd.read_sql_query("SELECT * FROM tournament_runs WHERE mock=? ORDER BY id DESC", db.connect(),
+                             params=(int(mock),))
+
+
+def tournament_outputs(run_id):
+    df = pd.read_sql_query("SELECT * FROM tournament_outputs WHERE run_id=? ORDER BY id", db.connect(), params=(run_id,))
+    df["decisions"] = df["decisions"].apply(lambda x: json.loads(x) if x else [])
+    return df
+
+
+def _latest_run_id(set_name=None, mock=False):
+    q, params = "SELECT id FROM tournament_runs WHERE mock=?", [int(mock)]
+    if set_name:
+        q += " AND set_name=?"
+        params.append(set_name)
+    row = db.connect().execute(q + " ORDER BY id DESC LIMIT 1", params).fetchone()
+    return row[0] if row else None
+
+
+def tournament_leaderboard(run_id=None, set_name=None, mock=False, horizon=20, agent=None, with_outcomes=True):
+    """{run, board, outputs}: the leaderboard of one tournament run (default: the latest, optionally for a set)."""
+    from agents import performance
+    from analytics import tournament as tn
+
+    run_id = run_id or _latest_run_id(set_name, mock)
+    if not run_id:
+        return {"run": None, "board": pd.DataFrame(), "outputs": pd.DataFrame()}
+    run = dict(db.connect().execute("SELECT * FROM tournament_runs WHERE id=?", (run_id,)).fetchone())
+    outs = tournament_outputs(run_id)
+    if agent:
+        outs = outs[outs["agent"] == agent]
+    outcomes = None
+    if with_outcomes and not outs.empty:
+        tickers = {d["ticker"] for ds in outs["decisions"] for d in ds}
+        oldest = outs["as_of"].dropna().min()
+        if tickers and oldest:
+            try:
+                bars = performance.load_bars(tickers, oldest, mock=bool(run["mock"]))
+                outcomes = tn.decision_outcomes(outs, bars, (5, 20))
+            except Exception:   # outcomes are a bonus: the leaderboard works without prices
+                outcomes = None
+    return {"run": run, "board": tn.leaderboard(outs, outcomes, horizon), "outputs": outs}
+
+
+def write_tournament_report(run_id, horizon=20):
+    from analytics import eval_sets
+    from analytics import tournament as tn
+
+    lb = tournament_leaderboard(run_id, horizon=horizon)
+    run = lb["run"]
+    live = None
+    try:
+        s = eval_sets.load_set(run["set_name"])
+        live = sum(i["live"] for i in s["inputs"]) / len(s["inputs"]) * 100 if s["inputs"] else None
+    except Exception:
+        pass
+    text = tn.report_md(run, lb["board"], run["est_cost"] or 0.0, horizon, bool(run["mock"]), live)
+    out_dir = config.BASE_DIR / "reports"
+    out_dir.mkdir(exist_ok=True)
+    path = out_dir / f"tournament_{run['created_at'][:10]}{'_mock' if run['mock'] else ''}.md"
+    path.write_text(text, encoding="utf-8")
+    return path
+
+
+def promote_contestant(name):
+    """Make a contestant the default for its agent (model_settings.json, never .env). Returns the new setting."""
+    c = next((c for c in tournament_contestants() if c["name"] == name), None)
+    if c is None:
+        raise ValueError(f"Unknown contestant {name!r}.")
+    import prompts_lib
+
+    prompts_lib.load(prompts_lib.AGENT_PROMPTS[c["agent"]][0], c["prompt"])   # the prompt file must exist
+    return config.promote(c["agent"], c["model"], c["prompt"], name, c.get("judge_model"), db.now_utc())
+
+
+def rollback_agent(agent):
+    return config.rollback(agent)
+
+
+def freeze_input(payload, mock=False, run_id=None):
+    """Save the exact input of an AI run in eval_inputs (deduplicated by hash). Never breaks the run that calls it.
+    Returns the hash, or None if it could not be saved."""
+    from analytics import frozen
+
+    try:
+        h = frozen.payload_hash(payload)
+        conn = db.connect()
+        conn.execute("INSERT OR IGNORE INTO eval_inputs (created_at, kind, tickers, as_of, payload, hash, mock, "
+                     "source_run_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                     (db.now_utc(), payload["kind"], ",".join(frozen.tickers_of(payload)), payload.get("as_of"),
+                      frozen.canonical(payload), h, int(bool(mock)), run_id))
+        conn.commit()
+        return h
+    except Exception:
+        return None
 
 
 # --------------------------------------------------------------------------
@@ -797,8 +1010,10 @@ def run_debate(ticker, context="", rounds=None, mock=False, user_case=None):
                                     "note", "proposal", "steps", "usage", "errors", "previous_run_id", "user_side",
                                     "fact_sheet", "context", "last_close")}
     transcript["mode"] = "debate"
-    run_id = db.log_run(db.connect(), "debate", None if mock else config.JUDGE_MODEL, mock, r["usage"],
+    run_id = db.log_run(db.connect(), "debate", None if mock else config.agent_model("debate", "judge_model"), mock, r["usage"],
                         json.dumps(transcript, default=str))
+    if not user_case:   # challenge mode puts my own thesis in the debate: not a neutral input
+        _freeze_sheet(r, mock, run_id)
     return {**r, "run_id": run_id, "mode": "debate"}
 
 

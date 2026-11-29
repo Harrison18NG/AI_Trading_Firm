@@ -369,6 +369,59 @@ def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
         sys.exit(f"!! Could not push.\n{e}")
 
 
+def _print_estimate(est, max_cost):
+    print(f"{'Contestant':28} {'agent':9} {'jobs':>5} {'est. US$':>9}")
+    for name, b in est["by_contestant"].items():
+        print(f"{name:28} {b['agent']:9} {b['jobs']:>5} {b['cost']:>9.4f}")
+    print(f"{'TOTAL (estimate)':44} {est['total']:>9.4f}   cap US${max_cost:.2f}"
+          + ("  -> will stop at the cap" if est["total"] > max_cost else ""))
+
+
+def cmd_tournament(mock, set_name=None, dry_run=False, max_cost=None, only=None):
+    """Model lab: run contestants on a frozen eval set, capped. --dry-run spends nothing."""
+    from analytics import tournament as tn
+
+    if not set_name:
+        sys.exit("Which eval set? e.g. python main.py tournament --set demo --dry-run "
+                 "(build one with python tools/build_eval_set.py --name <name>)")
+    max_cost = tn.DEFAULT_MAX_COST if max_cost is None else max_cost
+    est = svc.tournament_estimate(set_name, only)
+    print(f"Eval set '{set_name}'{' (MOCK: deterministic fake models, no AI, free)' if mock else ''}\n")
+    _print_estimate(est, max_cost)
+    if dry_run:
+        print("\nDry run: nothing was called or spent.")
+        return
+
+    def confirm(e):
+        return input(f"\nEstimated US${e['total']:.2f} is above US${tn.CONFIRM_ABOVE:.2f}. Run it? [y/N] ").strip().lower() == "y"
+
+    r = svc.run_tournament(set_name, mock, max_cost, only, confirm)
+    if r["status"] == "cancelled":
+        print("Cancelled: nothing was spent.")
+        return
+    print(f"\nRun #{r['run_id']}: {r['status']} · {r['done']} outputs · spent US${r['spent']:.4f}"
+          + (f" · {r['skipped']} jobs skipped at the cap" if r["skipped"] else ""))
+    cmd_leaderboard(mock, run_id=r["run_id"])
+    print(f"\nReport: {r['report'].relative_to(config.BASE_DIR)}")
+
+
+def cmd_leaderboard(mock, set_name=None, run_id=None, horizon=20):
+    lb = svc.tournament_leaderboard(run_id, set_name, mock, horizon)
+    if lb["run"] is None:
+        sys.exit("No tournament yet. Try: python main.py tournament --set demo --mock")
+    run, b = lb["run"], lb["board"]
+    print(f"\nLeaderboard · run #{run['id']} on '{run['set_name']}' ({str(run['created_at'])[:16]}, {run['status']})"
+          + (" · MOCK" if run["mock"] else ""))
+    if b.empty:
+        print("(no outputs)")
+        return
+    cols = ["rank", "contestant", "quality", "fact_check_%", "format_%", "consistency", f"alpha_%", "hit_%",
+            "n_outcomes", "cost_per_idea", "latency_s", "n"]
+    print(b[cols].rename(columns={"alpha_%": f"alpha_{horizon}d_%"}).to_string(index=False, float_format=lambda v: f"{v:,.3f}",
+                                                                            na_rep="-"))
+    print("Rank = quality score (fact check 40%, format 30%, consistency 30%); outcomes shown, not ranked (need n>=20).")
+
+
 def cmd_research_pack(mock, ticker=None):
     if not ticker:
         sys.exit("Which ticker? e.g. python main.py research-pack NVDA")
@@ -429,7 +482,7 @@ COMMANDS = {
     "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
     "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
-    "publish": cmd_publish,
+    "publish": cmd_publish, "tournament": cmd_tournament, "leaderboard": cmd_leaderboard,
 }
 
 if __name__ == "__main__":
@@ -446,6 +499,10 @@ if __name__ == "__main__":
     p.add_argument("--push", action="store_true", help="for publish: commit + git push docs/track-record only")
     p.add_argument("--auto", action="store_true", help="for publish: push only if PUBLISH_AUTO_PUSH=true (no prompt)")
     p.add_argument("--yes", action="store_true", help="for publish --push: don't ask before pushing")
+    p.add_argument("--set", dest="set_name", help="for tournament/leaderboard: the eval set name")
+    p.add_argument("--dry-run", action="store_true", help="for tournament: show the estimated cost only")
+    p.add_argument("--max-cost", type=float, default=None, help="for tournament: hard cap in US$ (default 1.00)")
+    p.add_argument("--only", help="for tournament: comma-separated contestant names or agents")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -460,6 +517,10 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "tournament":
+            cmd_tournament(args.mock, args.set_name, args.dry_run, args.max_cost, args.only)
+        elif args.command == "leaderboard":
+            cmd_leaderboard(args.mock, args.set_name, horizon=args.horizon)
         elif args.command == "publish":
             cmd_publish(args.mock, args.demo, args.push, args.auto, args.yes)
         elif args.command == "insights":

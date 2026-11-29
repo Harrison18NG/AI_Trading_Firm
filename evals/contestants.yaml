@@ -1,0 +1,31 @@
+# Model lab contestants: each = agent + model(s) + prompt version (prompts/agents/<agent>_<version>.md).
+# python main.py tournament --set <name> --dry-run   shows the estimated cost before anything is spent.
+# Keep this file simple (key: value lines): it is read with PyYAML if installed, otherwise a small built-in reader.
+contestants:
+  - name: research_haiku_v1
+    agent: research
+    model: claude-haiku-5-5
+    prompt: v1
+    note: cheapest Research
+  - name: research_sonnet_v1
+    agent: research
+    model: claude-sonnet-5-5
+    prompt: v1
+    note: current production Research
+  - name: research_sonnet_v2
+    agent: research
+    model: claude-sonnet-5-5
+    prompt: v2
+    note: calibration-aware prompt (conviction = probability of beating SPY)
+  - name: analyst_quick_sonnet
+    agent: analyst
+    model: claude-sonnet-5-5
+    prompt: v1
+    note: current production Analyst quick note (interpret + thesis)
+  - name: debate_haiku_judge_sonnet
+    agent: debate
+    model: claude-haiku-5-5
+    judge_model: claude-sonnet-5-5
+    prompt: v1
+    rounds: 1
+    note: current production debate (Haiku debaters, Sonnet judge)
