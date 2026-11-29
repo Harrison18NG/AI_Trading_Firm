@@ -1,0 +1,11 @@
+{
+  "_note": "Your firm's risk rules. Edit the numbers any time; every decision records the rules that were in force.",
+  "max_position_pct": 10,
+  "high_vol_threshold_pct": 50,
+  "high_vol_max_position_pct": 5,
+  "size_by_conviction": true,
+  "max_open_positions": 8,
+  "min_cash_pct": 20,
+  "min_conviction": 2,
+  "stop_loss_pct": 8
+}

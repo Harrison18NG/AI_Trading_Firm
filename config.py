@@ -1,0 +1,85 @@
+"""Central settings for the AI trading firm.
+
+Values come from the .env file (copy .env.example to .env and fill it in).
+Never put API keys directly in code.
+"""
+import json
+import os
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BASE_DIR = Path(__file__).resolve().parent
+load_dotenv(BASE_DIR / ".env")
+
+# --- API keys -------------------------------------------------------------
+ANTHROPIC_API_KEY = os.getenv("ANTHROPIC_API_KEY", "")
+ALPACA_API_KEY = os.getenv("ALPACA_API_KEY", "")
+ALPACA_SECRET_KEY = os.getenv("ALPACA_SECRET_KEY", "")
+
+# --- Models: which Claude model each agent uses ---------------------------
+RESEARCH_MODEL = os.getenv("RESEARCH_MODEL", "claude-sonnet-5-5")   # Research + Analyst
+REPORT_MODEL = os.getenv("REPORT_MODEL", "claude-haiku-5-5")       # Reporting (cheap)
+DEBATE_MODEL = os.getenv("DEBATE_MODEL", "claude-haiku-5-5")       # Bull and Bear debaters
+JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5")        # Portfolio Manager judge
+DEBATE_ROUNDS = int(os.getenv("DEBATE_ROUNDS", "1"))               # rebuttal rounds, 1 or 2
+
+# US$ per million tokens (input, output). Used for cost estimates only; check current prices in the console.
+MODEL_PRICES = {
+    "claude-sonnet-5-5": (2.00, 10.00),
+    "claude-haiku-5-5": (0.10, 0.50),
+}
+DEFAULT_PRICE = (2.00, 10.00)   # unknown model: assume the dearer price
+
+
+def estimate_cost(model, input_tokens, output_tokens):
+    pin, pout = MODEL_PRICES.get(model or "", DEFAULT_PRICE)
+    return ((input_tokens or 0) * pin + (output_tokens or 0) * pout) / 1e6
+
+# --- What the firm is allowed to look at ----------------------------------
+DEFAULT_WATCHLIST = "AAPL,MSFT,NVDA,AMZN,GOOGL,META,TSLA,JPM,XOM,UNH,COST,AVGO,SPY"
+WATCHLIST_PATH = BASE_DIR / "watchlist.json"
+
+
+def watchlist():
+    """Current watchlist. Edited from the app (saved in watchlist.json); falls back to .env, then the default."""
+    if WATCHLIST_PATH.exists():
+        try:
+            items = json.loads(WATCHLIST_PATH.read_text(encoding="utf-8"))
+            if isinstance(items, list) and items:
+                return [str(t).upper() for t in items]
+        except (json.JSONDecodeError, OSError):
+            pass
+    return [t.strip().upper() for t in os.getenv("WATCHLIST", DEFAULT_WATCHLIST).split(",") if t.strip()]
+
+
+def save_watchlist(tickers):
+    clean = list(dict.fromkeys(t.strip().upper() for t in tickers if t.strip()))
+    WATCHLIST_PATH.write_text(json.dumps(clean, indent=1), encoding="utf-8")
+    return clean
+
+
+def reset_watchlist():
+    if WATCHLIST_PATH.exists():
+        WATCHLIST_PATH.unlink()
+    return watchlist()
+
+
+WATCHLIST = watchlist()   # kept for old code; prefer watchlist() so edits apply without a restart
+
+MAX_IDEAS = int(os.getenv("MAX_IDEAS", "5"))
+LOOKBACK_DAYS = 120          # calendar days of price history to pull (~80 trading days)
+NEWS_LOOKBACK_HOURS = 48     # how far back to read headlines
+
+# --- Storage ---------------------------------------------------------------
+DB_PATH = BASE_DIR / "firm.db"
+
+
+def missing_keys():
+    """Return the names of any keys still empty in .env."""
+    names = {
+        "ANTHROPIC_API_KEY": ANTHROPIC_API_KEY,
+        "ALPACA_API_KEY": ALPACA_API_KEY,
+        "ALPACA_SECRET_KEY": ALPACA_SECRET_KEY,
+    }
+    return [k for k, v in names.items() if not v]

@@ -1,0 +1,51 @@
+# AI Trading Firm: notes for Claude Code
+
+A simulated trading firm run by AI agents, supervised by a human portfolio manager (Harry).
+**Paper trading only** (Alpaca paper account). Python 3.10+, Streamlit app, SQLite log. Windows + VS Code.
+
+## How it works
+Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approval** -> Execution agent -> Sync fills
+-> Performance agent -> Reporting agent (Claude Haiku). The Analyst agent does deep dives on one ticker.
+
+## Layout
+- `config.py`: settings and keys from `.env`; `watchlist()` reads `watchlist.json` (always call the function).
+- `db.py`: SQLite schema + migrations (`EXTRA_IDEA_COLUMNS` adds columns to an existing `firm.db`; never drop data).
+- `market_data.py`: Alpaca daily bars + news (IEX feed), signal snapshot, mock data.
+- `company_data.py`: yfinance profile/financials, Alpaca live quote, chart bars, news. Every function has a mock version.
+- `market_pulse.py`: indices/sectors (Alpaca), macro (yfinance), watchlist breadth, rule-based `market_regime()`
+  (thresholds in `THRESHOLDS`), and the MARKET CONTEXT block fed to Research. Tests: `pytest` (`tests/`).
+- `research_data.py`: peers (`peers.json`), earnings, technicals, ownership + compact summaries (`research_pack`);
+  parsing in pure `*_from_frames` / `compute_*` functions. `indicators.py`: pure RSI/MACD/Bollinger/ATR/levels.
+  Alpaca bars default to RAW; pass `adjusted=True` to `market_data.fetch_bars` for multi-year comparisons.
+- `portfolio.py`: paper account cash, equity and positions.
+- `agents/`: `research.py`, `risk.py` (rules from `risk_rules.json`), `execution.py`, `performance.py`, `reporting.py`, `analyst.py`,
+  `debate.py` (Bull vs Bear + judge; reuses `analyst.gather`/`fact_sheet`; code fact check; runs logged as agent='debate',
+  proposals get ideas.source='debate'). Model prices for cost estimates: `config.MODEL_PRICES`.
+- `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
+- `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
+  components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
+  PLOT_CONFIG, HEIGHT), `common.py` (caching with "updated" stamps, guard/quiet, navigation, COLS table formats, table()),
+  `header.py` (global header + ticker tape), `brief.py` (Morning brief, home), `pages.py`, `workspace.py`, `market_pulse.py`,
+  `dialogs.py`. `app.py` wires pages with `st.navigation(position="top")`, reserves the header, runs the page, then fills it.
+- Mock mode lives in `st.session_state["mock"]` (a plain key; the ⚙ toggle mirrors it). `?mock=1` starts a session in mock.
+
+## Commands
+- App: `python -m streamlit run app.py`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
+- Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
+
+## Rules (do not break)
+1. Paper trading only: `paper=True` stays hard-coded. Never place real-money orders.
+2. Nothing may approve or send trades automatically. Approval is always the human's.
+3. Never read, print, log or commit `.env` or API keys.
+4. New logic goes in `services.py` / `agents/` / data modules; UI files only display. Keep CLI and app consistent.
+5. Every data function needs a mock path and must fail gracefully (return None/empty, show "unavailable"; never crash a page).
+6. Charts follow `ui/charts.py` style: one y-scale per panel (no dual axes), colours from `ui/theme.palette()` for the
+   active theme (series blue/orange/aqua; up/down: dark #0aac23/#eb6263, light #0a7d1e/#c23434), recessive grid,
+   unified hover, legend for 2+ series, `config=charts.PLOT_CONFIG`. In HTML use the CSS variables (`T.UP` = var(--up)).
+   Never show a move by colour alone (use T.fmt_delta's ▲/▼). Keep `.streamlit/config.toml` [theme.light]/[theme.dark] in
+   sync with `TOKENS`; tests/test_theme.py checks 4.5:1 contrast. Use page_header / kpi_card / empty_state / COLS.
+7. Cache network calls in `ui/common.py` with `st.cache_data(ttl=...)`.
+8. Keep AI costs low: code computes facts, Claude only interprets; prefer Haiku for summaries.
+9. Update `README.md` when adding a feature or command.

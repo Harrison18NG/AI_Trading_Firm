@@ -1,0 +1,395 @@
+"""Shared helpers for every page: mode, error handling, caching, navigation, table formats.
+
+Every network call goes through a cached function here, so the header, the Morning Brief and the
+pages share one fetch. Each cached function records when it actually fetched (updated(name)).
+"""
+import functools
+import json
+import time
+
+import streamlit as st
+
+import company_data as cd
+import config
+import market_data
+import market_pulse as mp
+import research_data as rd
+import services as svc
+from ui import theme
+from ui import theme as T
+
+PAGES = {}   # filled by app.py: name -> st.Page, so pages can link to each other
+
+
+def is_mock():
+    return bool(st.session_state.get("mock", False))
+
+
+def guard(fn, *args, **kwargs):
+    """Run a call and show a friendly error instead of crashing the page."""
+    try:
+        return fn(*args, **kwargs)
+    except svc.MissingKeys as e:
+        st.error(str(e))
+    except Exception as e:  # network, API limits, bad ticker...
+        st.error(f"Something went wrong: {e}")
+    return None
+
+
+def open_ticker(ticker):
+    st.session_state["ws_ticker"] = ticker.upper()
+    st.session_state["ws_select"] = ticker.upper()
+    st.switch_page(PAGES["Workspace"])
+
+
+# ---- "last updated" stamps ---------------------------------------------------------
+FETCHED = {}   # name -> unix time of the last real fetch (process-wide, like the caches)
+
+
+def _stamped(name):
+    def deco(fn):
+        @functools.wraps(fn)
+        def inner(*args, **kwargs):
+            out = fn(*args, **kwargs)
+            FETCHED[name] = time.time()
+            return out
+        return inner
+    return deco
+
+
+def updated(*names):
+    """'HH:MM' (Perth) of the oldest of these fetches, or None if never fetched."""
+    ts = [FETCHED[n] for n in names if n in FETCHED]
+    if not ts:
+        return None
+    import pandas as pd
+
+    return T.perth_time(pd.Timestamp(min(ts), unit="s", tz="UTC"))
+
+
+# ---- cached data (ttl in seconds) ------------------------------------------
+@st.cache_data(ttl=60, show_spinner=False)
+@_stamped("portfolio")
+def portfolio(mock):
+    return svc.get_portfolio(mock)
+
+
+@st.cache_data(ttl=600, show_spinner="Loading prices and scoring every idea...")
+@_stamped("performance")
+def performance(mock):
+    return svc.run_performance(mock)
+
+
+@st.cache_data(ttl=600, show_spinner="Loading the watchlist...")
+@_stamped("overview")
+def overview(mock, tickers):
+    snap, _, as_of = market_data.get_market_snapshot(list(tickers), mock=mock)
+    return snap, as_of
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def profile(ticker, mock):
+    return cd.get_profile(ticker, mock)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def financials(ticker, mock):
+    return cd.get_financials(ticker, mock)
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def news(ticker, mock):
+    return cd.get_news(ticker, mock=mock)
+
+
+@st.cache_data(ttl=30, show_spinner=False)
+@_stamped("chart")
+def chart(ticker, rng, mock):
+    return cd.get_chart(ticker, rng, mock)
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def market_clock(mock):
+    return svc.market_clock(mock)
+
+
+@st.cache_data(ttl=300, show_spinner="Loading index and sector prices...")
+@_stamped("pulse_prices")
+def pulse_prices(mock, tickers):
+    return mp.get_prices(list(tickers), mock)
+
+
+@st.cache_data(ttl=900, show_spinner="Loading macro data...")
+@_stamped("pulse_macro")
+def pulse_macro(mock):
+    return mp.get_macro(mock)
+
+
+@st.cache_data(ttl=600, show_spinner=False)
+@_stamped("equity")
+def equity_history(mock):
+    return svc.equity_history(mock)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+@_stamped("earnings_calendar")
+def upcoming_earnings(mock, tickers):
+    return svc.upcoming_earnings(list(tickers), mock)
+
+
+def quiet(fn, *args, default=None):
+    """For small header/brief tiles: the value, or `default` instead of an error box."""
+    try:
+        return fn(*args)
+    except Exception:
+        return default
+
+
+# ---- shared table formats (one place, used by every page) --------------------------------
+class COLS:
+    @staticmethod
+    def price(label=None, **kw):
+        return st.column_config.NumberColumn(label, format="$%.2f", **kw)
+
+    @staticmethod
+    def pct(label=None, **kw):       # signed change: +1.23%
+        return st.column_config.NumberColumn(label, format="%+.2f%%", **kw)
+
+    @staticmethod
+    def pct_plain(label=None, **kw):  # level: 23.4%
+        return st.column_config.NumberColumn(label, format="%.1f%%", **kw)
+
+    @staticmethod
+    def big(label=None, **kw):       # $1.2B (compact)
+        return st.column_config.NumberColumn(label, format="compact", **kw)
+
+    @staticmethod
+    def money(label=None, **kw):     # $12,345
+        return st.column_config.NumberColumn(label, format="$%,.0f", **kw)
+
+    @staticmethod
+    def num(label=None, digits=2, **kw):
+        return st.column_config.NumberColumn(label, format=f"%,.{digits}f", **kw)
+
+    @staticmethod
+    def int(label=None, **kw):
+        return st.column_config.NumberColumn(label, format="%,d", **kw)
+
+    @staticmethod
+    def ratio(label=None, **kw):     # 1.23x
+        return st.column_config.NumberColumn(label, format="%.2fx", **kw)
+
+    @staticmethod
+    def text(label=None, width=None, **kw):
+        return st.column_config.TextColumn(label, width=width, **kw)
+
+
+ROW_HEIGHT = 30   # compact table rows
+
+
+def table(df, key=None, column_config=None, height=None, **kwargs):
+    """st.dataframe with the house defaults (compact rows, no index, full width)."""
+    if height is not None:
+        kwargs["height"] = height
+    kwargs.pop("width", None)   # always full width
+    kwargs.setdefault("hide_index", True)
+    return st.dataframe(df, key=key, column_config=column_config or {}, width="stretch",
+                        row_height=ROW_HEIGHT, **kwargs)
+
+
+def pulse(mock):
+    """Market Pulse with prices cached 5 min and macro 15 min (the regime itself is cheap code)."""
+    return svc.combine_pulse(pulse_prices(mock, tuple(config.watchlist())), pulse_macro(mock))
+
+
+def regime_quiet(mock):
+    """The regime for small chips (sidebar, Today): None instead of an error if data is unavailable."""
+    try:
+        r = pulse(mock)["regime"]
+        return r if r["n_scored"] else None
+    except Exception:
+        return None
+
+
+# ---- deep research (Workspace tabs) ---------------------------------------------
+@st.cache_data(ttl=3600, show_spinner="Loading peers and comparing fundamentals...")
+def peer_data(ticker, mock):
+    return rd.peer_data(ticker, mock)
+
+
+@st.cache_data(ttl=3600, show_spinner=False)
+def earnings(ticker, mock):
+    return rd.get_earnings(ticker, mock)
+
+
+@st.cache_data(ttl=300, show_spinner="Computing technicals...")
+def technicals(ticker, etf, mock):
+    return rd.get_technicals(ticker, mock, etf)
+
+
+@st.cache_data(ttl=3600, show_spinner="Loading ownership...")
+def ownership(ticker, mock):
+    return rd.get_ownership(ticker, mock)
+
+
+def clear_trading_caches():
+    portfolio.clear()
+    performance.clear()
+
+
+# ---- an Analyst note, shown the same way everywhere ---------------------------
+def _proposal_block(n):
+    p = n["proposal"]
+    if p.get("action") in ("BUY", "SELL"):
+        kind = "up" if p["action"] == "BUY" else "down"
+        st.markdown(theme.pill(f"Proposal: {p['action']} · conviction {p['conviction']}/5", kind)
+                    + f" {theme.esc(p.get('thesis', ''))}", unsafe_allow_html=True)
+        st.caption("Evidence: " + "; ".join(p.get("evidence", [])))
+        if n.get("sent"):
+            st.caption("✔ Sent to the pipeline.")
+        elif st.button("Send to pipeline (Risk → your approval)", key=f"send_{n['run_id']}", type="primary"):
+            if svc.send_proposal(n["run_id"]):
+                st.success("Added. Run Risk on the Today page, then approve it on Approvals.")
+            else:
+                st.warning("Already sent.")
+    else:
+        why = p.get("draw_rule") or "the evidence was not clear enough"
+        st.caption(f"No trade proposed: {why}.")
+    for k in ("earnings_rule", "draw_rule"):
+        if p.get(k) and p.get("action") in ("BUY", "SELL"):
+            st.caption(f"Rule applied: {p[k]}.")
+
+
+def show_note(n):
+    """A quick note or a debate, whichever the run is."""
+    if n.get("mode") == "debate":
+        show_debate(n)
+        return
+    st.markdown(n["note"])
+    st.divider()
+    _proposal_block(n)
+    with st.expander("Step 1 · Fact sheet (the data the analyst saw)"):
+        st.code(n["fact_sheet"], language=None)
+    with st.expander("Step 2 · Interpretation"):
+        st.json(n.get("observations") or {})
+    u = n.get("usage") or {}
+    if u.get("input_tokens"):
+        cost = u.get("cost", config.estimate_cost(config.RESEARCH_MODEL, u["input_tokens"], u["output_tokens"]))
+        st.caption(f"Tokens: {u['input_tokens']:,} in / {u['output_tokens']:,} out (~US${cost:.3f})")
+
+
+# ---- a Bull vs Bear debate -----------------------------------------------------
+SIDE = {"bull": ("Bull", T.UP, "up"), "bear": ("Bear", T.DOWN, "down")}
+CHECK = {"verified": ("✓ verified", "up"), "unverified": ("⚠ unverified", "down"), "no_numbers": ("no number cited", "")}
+
+
+def _verdict_banner(n):
+    v, p, u = n.get("verdict") or {}, n["proposal"], n.get("usage") or {}
+    tone = {"Bullish": "up", "Bearish": "down"}.get(v.get("view"), "")
+    fc = (n.get("fact_check") or {}).get("counts", {})
+    prop = (T.pill(f"Proposal: {p['action']} · {p['conviction']}/5", "up" if p["action"] == "BUY" else "down")
+            if p.get("action") in ("BUY", "SELL") else T.pill("Proposal: no trade"))
+    winner = v.get("winner") or "n/a"
+    wtone = {"Bull": "up", "Bear": "down"}.get(winner, "")
+    cost = f"US${u['cost']:.3f}" if u.get("cost") else "free (mock)" if not u.get("input_tokens") else "—"
+    conv_pill = T.pill("Conviction %s/5" % (v.get("conviction") or "?"))
+    win_pill = T.pill("Winner: " + winner, wtone)
+    st.markdown(
+        f'<div class="regime {tone}"><div class="card-title">Judge\'s verdict · {T.esc(n.get("ticker", ""))} · '
+        f'data as of {T.esc(n.get("as_of", "?"))}</div>'
+        f'<div class="regime-label">{T.esc(v.get("view") or "No verdict")}</div>'
+        f'<div style="margin-top:8px">{conv_pill}{win_pill}{prop}</div>'
+        f'<div class="regime-sub">{n.get("rounds", 1)} rebuttal round(s) · fact check: {fc.get("verified", 0)} verified, '
+        f'{fc.get("unverified", 0)} unverified, {fc.get("no_numbers", 0)} without numbers · cost {cost}</div></div>',
+        unsafe_allow_html=True)
+
+
+def _argument_card(a, color):
+    chk = a.get("check") or {}
+    label, kind = CHECK.get(chk.get("status"), ("", ""))
+    missing = (f'<div class="muted" style="margin-top:4px">Not in the fact sheet: '
+               f'{T.esc(", ".join(chk["unmatched"]))}</div>') if chk.get("unmatched") else ""
+    return (f'<div class="arg" style="border-left-color:{color}">'
+            f'<div class="arg-head"><b>{T.esc(a["point"])}</b>{T.pill(label, kind) if label else ""}</div>'
+            f'<div class="arg-ev">{T.esc(a.get("evidence") or "(no evidence given)")}</div>'
+            f'<div class="arg-str"><span>strength {a["strength"]}/5</span>'
+            f'{T.meter([(a["strength"] / 5 * 100, color)])}</div>{missing}</div>')
+
+
+def _rebuttal_card(r, color):
+    status = (r.get("check") or {}).get("status")
+    badge = T.pill(*CHECK[status]) if status in CHECK and CHECK[status][1] else ""
+    return (f'<div class="arg" style="border-left-color:{color}"><div class="muted">against: {T.esc(r["against"])}'
+            f'</div><div>{T.esc(r["response"])}</div><div class="arg-ev">{T.esc(r["evidence"])} {badge}</div></div>')
+
+
+def _case_column(case):
+    title, color, kind = SIDE[case["stance"]]
+    who = " · your case" if case.get("author") == "you" else ""
+    st.markdown(f'<div class="card-title" style="color:{color}">{title} case{who} · confidence '
+                f'{case.get("confidence", "?")}/5</div><div style="font-weight:600;margin-bottom:8px">'
+                f'{T.esc(case.get("headline", ""))}</div>'
+                + "".join(_argument_card(a, color) for a in case.get("arguments", []))
+                + (f'<div class="muted">Biggest risk to this case: {T.esc(case["biggest_risk_to_my_case"])}</div>'
+                   if case.get("biggest_risk_to_my_case") else ""), unsafe_allow_html=True)
+    if case.get("parse_error"):
+        st.caption("⚠ This side's reply could not be read, so it has no arguments.")
+
+
+def show_debate(n, compact=False):
+    _verdict_banner(n)
+    for e in n.get("errors") or []:
+        st.warning(e)
+    cases = n.get("cases") or {}
+    if compact:   # inside the New trade idea dialog
+        with st.container(height=380):
+            st.markdown(n["note"])
+        unv = (n.get("fact_check") or {}).get("unverified") or []
+        if unv:
+            st.caption("Unverified claims: " + "; ".join(f"{u['side']}: {', '.join(u['numbers'])}" for u in unv))
+        return
+    left, right = st.columns(2, gap="large")
+    for col, side in ((left, "bull"), (right, "bear")):
+        with col:
+            if side in cases:
+                _case_column(cases[side])
+    if n.get("rebuttals"):
+        with st.expander("Rebuttals and concessions"):
+            for i, rnd in enumerate(n["rebuttals"], 1):
+                st.markdown(f"**Round {i}**")
+                a, b = st.columns(2, gap="large")
+                for col, side in ((a, "bull"), (b, "bear")):
+                    reb = rnd.get(side)
+                    if not reb:
+                        col.caption(f"{SIDE[side][0]}: no rebuttal (your own case)" if cases.get(side, {}).get(
+                            "author") == "you" else f"{SIDE[side][0]}: no rebuttal")
+                        continue
+                    html = "".join(_rebuttal_card(r, SIDE[side][1]) for r in reb["rebuttals"])
+                    conc = "".join(f'<div class="muted">✔ {SIDE[side][0]} concedes: {T.esc(c)}</div>'
+                                   for c in reb["concessions"])
+                    col.markdown(html + conc or '<div class="muted">nothing</div>', unsafe_allow_html=True)
+    st.markdown("#### The judge's note")
+    st.markdown(n["note"])
+    st.divider()
+    _proposal_block(n)
+    with st.expander("Fact sheet (the data both sides saw)"):
+        st.code(n.get("fact_sheet", ""), language=None)
+    with st.expander("Tokens and cost per step"):
+        steps = n.get("steps") or []
+        if steps:
+            import pandas as pd
+
+            st.dataframe(pd.DataFrame(steps), hide_index=True, width="stretch",
+                         column_config={"cost": st.column_config.NumberColumn("Cost (US$)", format="%.4f")})
+            u = n.get("usage") or {}
+            st.caption(f"Total: {u.get('input_tokens', 0):,} in / {u.get('output_tokens', 0):,} out · "
+                       f"~US${u.get('cost', 0):.3f}. Prices from config.MODEL_PRICES.")
+        else:
+            st.caption("Mock run: no AI was called.")
+
+
+def evidence_list(raw):
+    try:
+        return json.loads(raw or "[]")
+    except json.JSONDecodeError:
+        return []

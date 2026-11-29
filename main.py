@@ -1,0 +1,360 @@
+"""Terminal version of the AI trading firm. (For the app: streamlit run app.py)
+
+    python main.py pulse             # Market Pulse: regime, sectors, macro, breadth
+    python main.py research          # Research agent proposes ideas (with the market context)
+    python main.py risk              # Risk agent checks and sizes them
+    python main.py approve           # YOU approve or reject each trade
+    python main.py execute           # send YOUR approved trades to the paper account
+    python main.py sync              # check fills and record the actual prices
+    python main.py performance       # firm vs SPY + scorecard for every agent and you
+    python main.py analyze NVDA      # Analyst deep dive on one ticker (FinRobot-style)
+    python main.py research-pack NVDA  # peers, earnings, technicals, ownership summaries (no AI)
+    python main.py debate NVDA       # Bull vs Bear debate + judge (add --rounds 2 for a second rebuttal round)
+    python main.py report            # Reporting agent: daily report (--weekly for weekly)
+    python main.py daily             # the morning routine: sync, research, risk, report
+    python main.py watchlist         # show it; add/remove with: watchlist add AMD / watchlist remove TSLA
+    python main.py ideas             # show the latest logged ideas
+    python main.py rules             # show the current risk rules
+
+Add --mock to any command for a free test with fake data and no keys.
+"""
+import argparse
+import json
+import sys
+
+import config
+import services as svc
+from agents import risk
+
+
+def cmd_research(mock):
+    print(f"Fetching data for {len(config.watchlist())} tickers and asking the Research agent{' (MOCK)' if mock else ''}...")
+    r = svc.run_research(mock)
+    print(f"Snapshot as of {r['as_of']}: {r['n_tickers']} tickers, {r['n_headlines']} headlines")
+    if r.get("regime"):
+        print(f"Market context: {r['regime']['summary']} (score {r['regime']['score']:+d})")
+    print(f"\nMarket view: {r['market_view']}\n")
+    for i, idea in enumerate(r["ideas"], 1):
+        print(f"{i}. {idea['action']} {idea['ticker']}  (conviction {idea['conviction']}/5)")
+        print(f"   Thesis:   {idea['thesis']}")
+        print(f"   Evidence: {'; '.join(idea['evidence'])}")
+        print(f"   Risks:    {idea.get('risks', '')}\n")
+    if not r["ideas"]:
+        print("No ideas today.\n")
+    if r["problems"]:
+        print("Rejected by format checks:", *r["problems"], sep="\n  - ")
+    if r["usage"]:
+        print(f"Tokens: {r['usage']['input_tokens']} in / {r['usage']['output_tokens']} out")
+    print(f"Logged as run #{r['run_id']}. Next: python main.py risk{' --mock' if mock else ''}")
+
+
+def cmd_risk(mock):
+    r = svc.run_risk(mock)
+    p = r["portfolio"]
+    print(f"Portfolio: equity ${p.equity:,.0f}, cash ${p.cash:,.0f}, {len(p.positions)} open positions"
+          f"{' (MOCK)' if mock else ''}")
+    print(f"Rules: {json.dumps(r['rules'])}\n")
+    if not r["decisions"] and not r["stop_sells"]:
+        print("Nothing to review: no pending ideas and no stop-losses hit.")
+        return
+    for d in r["decisions"]:
+        mark = "PASS" if d["status"] == "pending_approval" else "REJECT"
+        print(f"[{mark}] #{d['idea_id']} {d['action']} {d['ticker']} (conv {d['conviction']}): {d['note']}")
+    for s in r["stop_sells"]:
+        print(f"[STOP] SELL {s['qty']} {s['ticker']}: {s['note']}")
+    passed = sum(d["status"] == "pending_approval" for d in r["decisions"]) + len(r["stop_sells"])
+    print(f"\n{passed} trade(s) waiting for your approval. Next: python main.py approve{' --mock' if mock else ''}")
+
+
+def _ask(prompt):
+    try:
+        return input(prompt).strip()
+    except EOFError:
+        return "q"
+
+
+def cmd_approve(mock):
+    rows = svc.ideas_with_status("pending_approval", mock)
+    if not rows:
+        print("Nothing waiting for approval.")
+        return
+    print(f"{len(rows)} trade(s) waiting for your decision.\n"
+          "For each: a = approve, r = reject, s = skip for now, q = quit\n")
+    approved = rejected = 0
+    for r in rows:
+        print("=" * 70)
+        tag = "STOP-LOSS " if r.get("source") == "stop_loss" else ""
+        value = (r["qty"] or 0) * (r["risk_price"] or 0)
+        print(f"#{r['id']}  {tag}{r['action']} {r['qty']} x {r['ticker']}  (~${value:,.0f})"
+              f"   conviction {r['conviction']}/5")
+        print(f"Thesis:   {r['thesis']}")
+        ev = json.loads(r["evidence"] or "[]")
+        if ev:
+            print(f"Evidence: {'; '.join(ev)}")
+        if r["risks"]:
+            print(f"Risks:    {r['risks']}")
+        print(f"Risk desk: {r['risk_note']}")
+        choice = ""
+        while choice not in ("a", "r", "s", "q"):
+            choice = _ask("Decision [a/r/s/q]: ").lower()
+        if choice == "q":
+            break
+        if choice == "s":
+            continue
+        note = _ask("Note (why? optional, Enter to skip): ")
+        note = "" if note == "q" else note
+        svc.decide(r["id"], choice == "a", note)
+        approved += choice == "a"
+        rejected += choice == "r"
+        print(f"-> {'APPROVED' if choice == 'a' else 'REJECTED'}\n")
+    print(f"\nDone: {approved} approved, {rejected} rejected. Next: python main.py execute{' --mock' if mock else ''}")
+
+
+def cmd_execute(mock):
+    rows = svc.ideas_with_status("approved", mock)
+    if not rows:
+        print("No approved trades to send. Run: python main.py approve")
+        return
+    is_open, next_open = svc.market_clock(mock)
+    print(f"PAPER account. Market is {'OPEN' if is_open else 'CLOSED - orders will wait for the open at ' + next_open}.\n")
+    for r in rows:
+        print(f"  #{r['id']}  {r['action']} {r['qty']} x {r['ticker']}  (~${r['qty'] * r['risk_price']:,.0f})")
+    if _ask(f"\nSend these {len(rows)} market order(s)? [y/n]: ").lower() != "y":
+        print("Cancelled. Nothing was sent.")
+        return
+    for r, ok, msg in svc.execute_approved(mock):
+        print(f"  {'SENT  ' if ok else 'FAILED'} #{r['id']} {r['action']} {r['qty']} {r['ticker']}  [{msg}]")
+    print("\nCheck fills later with: python main.py sync" + (" --mock" if mock else ""))
+
+
+def cmd_sync(mock):
+    res = svc.sync_orders(mock)
+    if not res:
+        print("No open orders to check.")
+    for r, state, detail in res:
+        print(f"  {state.upper():8} #{r['id']} {r['action']} {r['qty']} {r['ticker']} {detail}")
+
+
+def cmd_performance(mock):
+    print(f"Loading prices and account history{' (MOCK)' if mock else ''}...\n")
+    out = svc.run_performance(mock)
+    port, firm, spy, card = out["portfolio"], out["firm"], out["spy"], out["scorecard"]
+    print("=" * 70 + "\n1. FIRM vs S&P 500 (SPY)\n" + "=" * 70)
+    print(f"Equity ${port.equity:,.0f} | cash ${port.cash:,.0f} ({port.cash / port.equity * 100:.0f}%) | "
+          f"{len(port.positions)} positions")
+    if firm.get("days", 0) < 2:
+        print("Not enough account history yet (needs 2+ trading days).")
+    else:
+        for k in ("total_ret_%", "max_drawdown_%", "sharpe"):
+            print(f"  {k:16} firm {firm.get(k, 'n/a')!s:>8}   SPY {spy.get(k, 'n/a')!s:>8}")
+        if "sharpe" not in firm:
+            print(f"  (Sharpe needs 20+ trading days; have {firm['days']})")
+    stop = risk.load_rules()["stop_loss_pct"]
+    for p in port.positions.values():
+        print(f"    {p.ticker:6} {p.qty:>6g} sh  ${p.market_value:>10,.0f}  {p.unrealized_pl_pct:+6.2f}%  (stop at -{stop}%)")
+
+    print("\n" + "=" * 70 + "\n2. SCORECARD: every idea vs SPY since the idea was made\n" + "=" * 70)
+    if card.empty or card["scored"].sum() == 0:
+        print("No ideas are old enough to score yet (each needs 1+ trading day after it was made).")
+    else:
+        print(card.fillna("-").to_string())
+        print("\n  alpha = idea return minus SPY over the same days; hit rate = % of ideas that beat SPY")
+    if not out["slippage"].empty:
+        print(f"\n  Execution: {len(out['slippage'])} fills, average slippage {out['slippage'].mean():+.3f}%")
+    print(f"\nSaved: {' and '.join(out['saved'])}")
+
+
+def cmd_ideas(mock):
+    df = svc.ideas_log(mock, limit=15)
+    if df.empty:
+        print("No ideas logged yet.")
+    for _, r in df.iterrows():
+        qty = f"{int(r['qty'])} sh" if r["qty"] == r["qty"] and r["qty"] else ""
+        print(f"#{r['id']:<4} {r['created_at'][:16]}  {r['action']:4} {r['ticker']:6} "
+              f"conv {r['conviction']}  {qty:8} [{r['status']}]")
+
+
+def cmd_rules(_mock):
+    print(f"Edit this file to change them (or use the Settings page in the app): {risk.RULES_PATH}\n")
+    for k, v in risk.load_rules().items():
+        print(f"  {k:28} {v}")
+
+
+def cmd_analyze(mock, ticker=None):
+    if not ticker:
+        sys.exit("Which ticker? e.g. python main.py analyze NVDA")
+    print(f"Analysing {ticker.upper()}{' (MOCK)' if mock else ''}...\n")
+    r = svc.run_analyst(ticker, "", mock)
+    print(r["note"])
+    p = r["proposal"]
+    if p["action"] in ("BUY", "SELL"):
+        print(f"\nTrade proposal: {p['action']} {r['ticker']} (conviction {p['conviction']}/5). "
+              "Send it to the pipeline from the Analyst page in the app.")
+    print(f"\nSaved as run #{r['run_id']}.")
+
+
+def cmd_pulse(mock):
+    import pandas as pd
+
+    print(f"Loading indices, sectors and macro{' (MOCK)' if mock else ''}...\n")
+    p = svc.market_pulse(mock)
+    r = p["regime"]
+    if p.get("error"):
+        print(f"!! {p['error']}")
+    print("=" * 78 + f"\nMARKET REGIME: {r['label'].upper()}   score {r['score']:+d}   "
+          f"({r['n_scored']}/{r['n_signals']} signals, prices as of {p.get('as_of') or 'n/a'})\n" + "=" * 78)
+    print(r["summary"] + "\n")
+    for s in r["signals"]:
+        print(f"  {s['points']:+d}  {s['name']:<32} {s['value'] or 'n/a':>12}   {s['reading']}")
+
+    def table(rows, cols):
+        df = pd.DataFrame([{c: row.get(k) for c, k in cols.items()} for row in rows])
+        return df.to_string(index=False, na_rep="-") if not df.empty else "  (unavailable)"
+
+    cols = {"Ticker": "ticker", "Name": "name", "Last": "last", "1D %": "chg_1d", "5D %": "chg_5d",
+            "1M %": "chg_1m", "3M %": "chg_3m", "vs50D %": "vs_50d", "vs200D %": "vs_200d",
+            "20D vs SPY": "rel_20d_vs_spy"}
+    print("\nINDICES\n" + table(p["indices"].values(), cols))
+    sectors = sorted(p["sectors"].values(), key=lambda s: -(s.get("rel_20d_vs_spy") or -999))
+    print("\nSECTORS (sorted by 20-day performance vs SPY)\n" + table(sectors, cols))
+    print("\nMACRO\n" + table(p["macro"].values(), {"Symbol": "symbol", "Name": "name", "Last": "last",
+                                                    "1D %": "chg_1d", "1M %": "chg_1m", "1M chg": "chg_1m_abs",
+                                                    "As of": "as_of"}))
+    b = p.get("breadth")
+    if b:
+        print(f"\nBREADTH (watchlist, {b['n']} tickers): {b['advancers']} up / {b['decliners']} down today; "
+              f"{b['pct_above_50d']}% above 50D MA; {b['pct_above_200d'] if b['pct_above_200d'] is not None else 'n/a'}"
+              f"% above 200D MA")
+    else:
+        print("\nBREADTH: unavailable")
+
+
+def cmd_debate(mock, ticker=None, rounds=None):
+    if not ticker:
+        sys.exit("Which ticker? e.g. python main.py debate NVDA --rounds 2")
+    print(f"Bull vs Bear debate on {ticker.upper()}{' (MOCK)' if mock else ''}...\n")
+    r = svc.run_debate(ticker, "", rounds, mock)
+    badge = {"verified": "[verified]", "unverified": "[UNVERIFIED]", "no_numbers": "[no number]"}
+    for side in ("bull", "bear"):
+        c = r["cases"][side]
+        print("=" * 78 + f"\n{side.upper()} CASE: {c['headline']}  (confidence {c['confidence']}/5)\n" + "=" * 78)
+        for i, a in enumerate(c["arguments"], 1):
+            chk = a.get("check", {})
+            extra = f" not in fact sheet: {', '.join(chk['unmatched'])}" if chk.get("unmatched") else ""
+            print(f"{i}. [{a['strength']}/5] {a['point']}\n   evidence: {a['evidence']}\n"
+                  f"   {badge.get(chk.get('status'), '')}{extra}")
+        if c.get("biggest_risk_to_my_case"):
+            print(f"   Biggest risk to this case: {c['biggest_risk_to_my_case']}")
+        print()
+    for i, rnd in enumerate(r["rebuttals"], 1):
+        print("=" * 78 + f"\nREBUTTALS, ROUND {i}\n" + "=" * 78)
+        for side, reb in rnd.items():
+            for x in reb["rebuttals"]:
+                print(f"{side.upper()} vs '{x['against'][:70]}': {x['response']}")
+            for c in reb["concessions"]:
+                print(f"{side.upper()} concedes: {c}")
+        print()
+    fc = r["fact_check"]
+    print("=" * 78 + f"\nFACT CHECK: {fc['counts']['verified']} verified, {fc['counts']['unverified']} unverified, "
+          f"{fc['counts']['no_numbers']} without numbers\n" + "=" * 78)
+    for u in fc["unverified"]:
+        print(f"  {u['side'].upper()}: {u['point'][:80]}  -> not in fact sheet: {', '.join(u['numbers'])}")
+    print("\n" + "=" * 78 + "\nJUDGE'S NOTE\n" + "=" * 78 + "\n" + r["note"])
+    p = r["proposal"]
+    print(f"\nProposal: {p['action']}" + (f" (conviction {p['conviction']}/5)" if p["action"] != "NONE" else ""))
+    for e in r["errors"]:
+        print(f"!! {e}")
+    print("\nCost by step:")
+    for s in r["steps"]:
+        print(f"  {s['step']:18} {s['model']:20} {s['input_tokens']:>6} in {s['output_tokens']:>6} out  ${s['cost']:.4f}")
+    u = r["usage"]
+    print(f"  {'TOTAL':18} {'':20} {u['input_tokens']:>6} in {u['output_tokens']:>6} out  ${u['cost']:.4f}")
+    print(f"\nSaved as run #{r['run_id']}. Send the proposal from the Workspace > AI Research tab.")
+
+
+def cmd_research_pack(mock, ticker=None):
+    if not ticker:
+        sys.exit("Which ticker? e.g. python main.py research-pack NVDA")
+    print(f"Building the research pack for {ticker.upper()}{' (MOCK)' if mock else ''}...\n")
+    p = svc.research_pack(ticker, mock)
+    for title, key in (("PEERS", "peers"), ("EARNINGS", "earnings"), ("TECHNICALS", "technicals"),
+                       ("OWNERSHIP", "ownership")):
+        print("=" * 78 + f"\n{title}\n" + "=" * 78)
+        print("\n".join(p["summary"][key]) + "\n")
+    tab = (p["peers"] or {}).get("table")
+    if tab:
+        import pandas as pd
+
+        cols = ["ticker", "price", "ret_1m", "ret_3m", "ret_1y", "pe_ttm", "pe_fwd", "ev_ebitda", "rev_growth",
+                "op_margin", "net_margin", "roe"]
+        df = pd.DataFrame(tab["rows"])[cols]
+        df.loc[len(df)] = ["MEDIAN"] + [tab["median"].get(c) for c in cols[1:]]
+        print("Peer table (returns, growth, margins, ROE in %):\n" + df.round(2).to_string(index=False, na_rep="-"))
+
+
+def cmd_report(mock, weekly=False):
+    r = svc.run_report("weekly" if weekly else "daily", mock)
+    print(r["text"])
+    print(f"\nSaved to reports/{r['path'].name}")
+
+
+def cmd_daily(mock):
+    """The morning routine. Safe to schedule: it never approves or sends trades."""
+    steps = [("Checking fills", lambda: cmd_sync(mock)), ("Research", lambda: cmd_research(mock)),
+             ("Risk", lambda: cmd_risk(mock)), ("Report", lambda: cmd_report(mock))]
+    for name, fn in steps:
+        print(f"\n{'#' * 70}\n# {name}\n{'#' * 70}")
+        try:
+            fn()
+        except Exception as e:  # keep going so one failure does not block the rest
+            print(f"!! {name} failed: {e}")
+    print("\nDone. Open the app to approve today's trades: streamlit run app.py")
+
+
+def cmd_watchlist(mock, op=None, ticker=None):
+    if op == "add" and ticker:
+        ok, msg = svc.add_to_watchlist(ticker, mock)
+        print(msg)
+    elif op == "remove" and ticker:
+        ok, msg = svc.remove_from_watchlist(ticker)
+        print(msg)
+    elif op == "reset":
+        config.reset_watchlist()
+        print("Reset to the default list.")
+    elif op:
+        sys.exit("Usage: python main.py watchlist [add TICKER | remove TICKER | reset]")
+    wl = config.watchlist()
+    print(f"Watchlist ({len(wl)}): {', '.join(wl)}")
+
+
+COMMANDS = {
+    "research": cmd_research, "risk": cmd_risk, "approve": cmd_approve, "execute": cmd_execute,
+    "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
+    "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
+    "research-pack": cmd_research_pack, "debate": cmd_debate,
+}
+
+if __name__ == "__main__":
+    p = argparse.ArgumentParser(description="AI trading firm")
+    p.add_argument("command", choices=list(COMMANDS))
+    p.add_argument("ticker", nargs="?", help="for analyze: the ticker; for watchlist: add/remove/reset")
+    p.add_argument("extra", nargs="?", help="for watchlist add/remove: the ticker")
+    p.add_argument("--mock", action="store_true", help="fake data, no AI, no keys (free)")
+    p.add_argument("--weekly", action="store_true", help="for report: weekly instead of daily")
+    p.add_argument("--rounds", type=int, choices=[1, 2], default=None, help="for debate: rebuttal rounds (default 1)")
+    args = p.parse_args()
+    try:
+        if args.command == "watchlist":
+            cmd_watchlist(args.mock, args.ticker, args.extra)
+        elif args.command == "analyze":
+            cmd_analyze(args.mock, args.ticker)
+        elif args.command == "research-pack":
+            cmd_research_pack(args.mock, args.ticker)
+        elif args.command == "debate":
+            cmd_debate(args.mock, args.ticker, args.rounds)
+        elif args.command == "report":
+            cmd_report(args.mock, args.weekly)
+        else:
+            COMMANDS[args.command](args.mock)
+    except svc.MissingKeys as e:
+        sys.exit(str(e))

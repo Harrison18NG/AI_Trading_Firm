@@ -1,0 +1,46 @@
+# Light and dark themes (switch in the app menu: ⋮ > Settings > Theme). The same palette lives in
+# ui/theme.py TOKENS for our own HTML and charts: keep the two in sync.
+
+[theme]
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&display=swap"
+baseFontSize = 14
+baseRadius = "6px"
+buttonRadius = "6px"
+showSidebarBorder = false
+paddingTop = "0.5rem"
+paddingBottom = "2rem"
+metricValueFontSize = "1.3rem"
+metricValueFontWeight = 600
+
+[theme.dark]
+primaryColor = "#2f74d0"
+backgroundColor = "#0f1216"
+secondaryBackgroundColor = "#171b21"
+textColor = "#e6e8eb"
+borderColor = "#262b33"
+linkColor = "#5aa3f0"
+dataframeBorderColor = "#262b33"
+dataframeHeaderBackgroundColor = "#171b21"
+greenColor = "#0aac23"
+redColor = "#eb6263"
+chartCategoricalColors = ["#338ced", "#e76624", "#00a888", "#a371f7", "#d69e2e", "#9aa3ad"]
+
+[theme.light]
+primaryColor = "#1f6fd1"
+backgroundColor = "#ffffff"
+secondaryBackgroundColor = "#f6f7f9"
+textColor = "#14171c"
+borderColor = "#d9dde3"
+linkColor = "#1a62bd"
+dataframeBorderColor = "#d9dde3"
+dataframeHeaderBackgroundColor = "#f6f7f9"
+greenColor = "#0a7d1e"
+redColor = "#c23434"
+chartCategoricalColors = ["#1f6fd1", "#c4501a", "#00806a", "#7c4dce", "#9a6700", "#5a636e"]
+
+[client]
+toolbarMode = "minimal"   # hide the developer "Deploy" button; the ⋮ menu (with Settings > Theme) stays
+
+[browser]
+gatherUsageStats = false

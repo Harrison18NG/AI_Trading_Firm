@@ -1,0 +1,308 @@
+# AI Trading Firm (paper trading)
+
+A simulated trading firm run by AI agents, with a human (me) approving every trade.
+Paper money only, using live US market data from Alpaca.
+
+| Morning brief (dark) | Workspace (light) |
+|---|---|
+| ![Morning brief, dark theme](docs/screenshots/morning-brief-dark.png) | ![Workspace, light theme](docs/screenshots/workspace-light.png) |
+| **Approvals: order tickets (light)** | **Market pulse (dark)** |
+| ![Approvals, light theme](docs/screenshots/approvals-light.png) | ![Market pulse, dark theme](docs/screenshots/market-pulse-dark.png) |
+
+**Control room app:** `streamlit run app.py` opens the firm in your browser (add `?mock=1` to the URL to start in
+mock mode). The terminal commands below still work and run exactly the same code (`services.py`).
+
+## The control room
+
+**Navigation** is along the top: **Desk** (Morning brief · Market pulse · Watchlist · Workspace · Approvals),
+**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log), **Setup** (Settings).
+
+**The header** sits on every page:
+- **Status chips**: market open/closed, the market regime, MOCK DATA when in mock mode, and "N trades waiting"
+  (click it to go to Approvals).
+- **Command bar** ("Search ticker or page…"): pick a page, pick a watchlist or held ticker, or type any US ticker
+  and press Enter to open it in the Workspace.
+- **⚙ menu**: mock mode on/off, missing-key warnings, and how long the header took to draw.
+- **Ticker tape**: SPY, QQQ, IWM, DIA, VIX, the 10-year yield and every open position, each with price and ▲/▼
+  change. Hover to pause it. If your system asks for reduced motion, it becomes a static row. If no data
+  loads, it says "Market data unavailable" and the page carries on.
+
+**Morning brief** (home page), one screen:
+- the regime and the three index moves;
+- **Needs your attention**: trades waiting for you, positions within 3% of their stop-loss, earnings in the next
+  7 days for holdings and the watchlist, and failed orders;
+- top 3 gainers and losers on the watchlist (click to open);
+- a portfolio snapshot (equity, today's P&L, cash, positions, equity sparkline);
+- the latest Research view and daily report;
+- this month's estimated AI spend;
+- the **Run research / Run risk** buttons.
+
+**Light and dark themes**: app menu ⋮ › Settings › Theme (or follow your system). Both themes are defined in
+`.streamlit/config.toml`. The same palette lives in `ui/theme.py` as CSS variables for the app's own cards and charts,
+and every text colour is tested to have at least 4.5:1 contrast in both themes (`tests/test_theme.py`).
+
+**Design system** (`ui/theme.py`):
+- **Typography**: Inter for text, JetBrains Mono for numbers.
+- **Formatters**, used everywhere: `$1,234.56`, `+1.23%`, `$1.2B`, `▲ +1.23%`. A move is never shown by colour alone.
+- **Components**: `page_header`, `kpi_card`, `section_card`, `chip`, `empty_state`, `data_unavailable`, `skeleton`.
+- **Shared formats**: table column formats live in `ui/common.COLS`, and charts share one theme-aware style
+  (`ui/charts.py`, mode bar: zoom, reset, download).
+
+Every cached tile shows when it was last fetched ("updated HH:MM Perth"). A failed source blanks only its own tile.
+With warm caches the header adds about 3-4 ms to a page; a first (cold) load is about 1 s while data is fetched.
+
+Screenshots: `python tools/screenshots.py` (with the app running on port 8765; needs Playwright) regenerates
+`docs/screenshots/` in both themes and checks for horizontal overflow at 1366 and 1920 px.
+
+| Department | Status |
+|---|---|
+| Research agent | ✅ built |
+| Risk agent (rules in `risk_rules.json`) | ✅ built |
+| Approval screen (human in the loop) | ✅ built (terminal) |
+| Execution agent (paper only) | ✅ built |
+| Performance agent | ✅ built |
+| Control room app (Streamlit) | ✅ with ticker Workspace |
+| Reporting agent (Haiku) | ✅ built |
+| Analyst agent (FinRobot-style deep dive) | ✅ built |
+| Market Pulse (regime, sectors, macro, breadth) | ✅ built, feeds Research |
+| Bull vs Bear debate (debaters + judge, code fact check) | ✅ built |
+
+## Setup (Windows + PyCharm)
+
+1. Open this folder in PyCharm and create a virtual environment (Python 3.10+).
+2. In the PyCharm terminal:
+   ```
+   pip install -r requirements.txt
+   ```
+3. Test with no keys and fake data:
+   ```
+   python main.py research --mock
+   ```
+4. Copy `.env.example` to `.env` and paste in:
+   - Claude API key from platform.claude.com (set a monthly spend limit there)
+   - Alpaca **paper** API key + secret from app.alpaca.markets
+5. Daily run (after the US close, from ~5am Perth time):
+   ```
+   python main.py pulse      # market regime, sectors, macro, breadth (free, no AI)
+   python main.py research   # AI proposes ideas (with the market context)
+   python main.py risk       # rules check + size them against the paper account
+   python main.py approve    # you approve / reject each one, with a note
+   python main.py execute    # send approved trades to the PAPER account (asks y/n first)
+   python main.py sync       # later: record actual fill prices
+   python main.py performance  # firm vs SPY + scorecard; saves CSVs in reports/ for Power BI
+   python main.py research-pack NVDA  # peers, earnings, technicals, ownership (free, no AI)
+   python main.py debate NVDA  # Bull vs Bear debate + judge (~US$0.05; --rounds 2 for a second round)
+   python main.py ideas      # see the log
+   python main.py rules      # see the current risk rules
+   ```
+
+## Risk rules
+
+Edit `risk_rules.json` any time. The Risk agent is plain code (not AI), so the same
+idea and portfolio always get the same answer. Each Risk run saves the rules it used.
+
+| Rule | Default | Meaning |
+|---|---|---|
+| max_position_pct | 10 | Biggest share of the portfolio one stock can take |
+| high_vol_threshold_pct / high_vol_max_position_pct | 50 / 5 | Stocks with annualised vol above 50% are capped at 5% |
+| size_by_conviction | true | Target = cap x conviction/5 (conviction 2 -> 40% of the cap) |
+| max_open_positions | 8 | No new tickers beyond this |
+| min_cash_pct | 20 | Buys are cut so cash never drops below 20% |
+| min_conviction | 2 | Ideas below this are rejected |
+| stop_loss_pct | 8 | A position down 8% from entry gets a SELL sent for your approval |
+
+## Market Pulse (is the market risk-on or risk-off?)
+
+`python main.py pulse` or the **Market pulse** page (first under Desk). Built in `market_pulse.py`.
+
+- **Regime banner**: Risk-on / Neutral / Risk-off, the score, a one-line summary
+  (e.g. "Risk-off: SPY below 50D, VIX rising, defensives leading"), and every signal explained.
+  The regime also shows as a chip in the header on every page, and at the top of the Morning brief.
+- **Index cards**: SPY, QQQ, IWM, DIA with 1D/5D/1M change and a 3-month sparkline.
+- **Sector heatmap**: the 11 sector ETFs plus SPY, QQQ, IWM, coloured red -> grey -> green by % change
+  (switch 1D / 5D / 1M / 3M). Click a tile to open that ETF in the Workspace.
+- **Relative strength**: each sector's 20-day performance minus SPY's, sorted.
+- **Macro**: 10Y yield, US dollar, oil, gold, Bitcoin, VIX (Yahoo Finance via yfinance), with sparklines.
+  Direction is shown in neutral colours, because a rising VIX or yield is not "good".
+- **Breadth**: how many watchlist stocks are up today and above their 50- and 200-day averages.
+
+**How the regime is scored** (plain code, not AI: same data, same answer). Each signal is +1, 0 or -1:
+SPY vs its 50-day and 200-day average; VIX level (< 16 calm, > 24 stressed); VIX 1-month change (±20%);
+cyclicals (XLK/XLY/XLI) vs defensives (XLU/XLP/XLV) over 20 days; % of the watchlist above its 50-day average
+(> 60% / < 40%); and a 10-year yield rise of more than 25bp in a month (a headwind; falling yields aren't scored,
+since they can mean growth worries). Score ≥ 2 = Risk-on, ≤ -2 = Risk-off. Tune every threshold in `THRESHOLDS`
+at the top of `market_pulse.py`. If a source fails (e.g. VIX unavailable), that tile shows "unavailable" and the
+regime scores the signals it still has.
+
+**It feeds Research.** Every Research run gets a short MARKET CONTEXT block (regime, score, the 3 strongest
+signals, leading and lagging sectors) and is told to favour defensive ideas and lower conviction in Risk-off
+conditions, and to say in its market view how the context shaped its ideas. The regime is saved with each run
+(in `runs.raw_output`), so you can later check whether ideas did better in some regimes than others.
+
+**AI read (optional)**: "Generate AI read" asks Claude Haiku for 3 sentences from the computed numbers only
+(well under US$0.01). It is saved and reused until you click Refresh. Prices are cached 5 minutes, macro 15 minutes.
+
+## How the Research agent works
+
+1. `market_data.py` pulls ~80 days of daily prices (free IEX feed) and the last 48h of headlines.
+2. It turns them into a small signal table per ticker: 1/5/20-day return, 20-day volatility,
+   distance from the 50-day average, volume vs normal.
+3. `agents/research.py` sends that table to Claude, plus the Market Pulse context (see above), with strict
+   rules: use only this data, cite at least two numbers per idea, answer in JSON.
+4. Code checks every idea (ticker on watchlist, valid action, conviction 1–5, enough evidence)
+   and rejects bad ones.
+5. Everything is logged to `firm.db` (SQLite): each run, its token usage, the raw AI reply,
+   and each idea with the price at the time. This log is what the Performance agent will score later.
+
+Run it after the US close (from about 5am Perth time).
+
+## How performance is scored
+
+- **Firm:** total return, max drawdown and Sharpe (after 20+ trading days) of the paper account, next to SPY.
+- **Every idea**, approved or not, is marked to market from the close before it was made, against SPY over the
+  same days. `alpha` = idea return minus SPY. `hit rate` = % of ideas that beat SPY. SELL ideas score when the price falls.
+- Groups answer the supervisor questions: Does Research beat the market? Does higher conviction do better?
+  Did Risk's rejections avoid losers? Did **my** approvals beat my rejections? How much slippage on fills?
+- Small samples mean little: wait for 20-30+ scored ideas before drawing conclusions.
+
+## Workspace (one ticker, everything about it)
+
+Pick a ticker (watchlist, holdings, or type any US symbol) to get:
+- **Live header**: last trade from the IEX feed, refreshed every 15 seconds, change on the day, market status.
+- **Chart**: 1D/1W intraday or 1M-5Y daily/weekly, candles or line, 20/50/200-day moving averages, volume panel.
+- **Side panel**: key statistics, 52-week range, Wall Street consensus, your position and room to stop-loss.
+- **Tabs**: AI Research (run and read Analyst notes, send proposals to the pipeline), Financials
+  (revenue, net income, margins, ratios), Profile, News (with links), Firm activity (every idea/trade on it).
+
+Data sources: Alpaca (prices, news) and Yahoo Finance via `yfinance` (profile, ratios, financial statements).
+yfinance is free and unofficial: figures can lag filings and it occasionally breaks; the app shows "unavailable"
+rather than crashing.
+
+## Deep research (Workspace tabs)
+
+Tabs: AI Research · **Peers** · **Earnings** · **Technicals** · Financials · **Ownership** · Profile · News · Firm activity.
+Only the open tab loads its data (cached 1 hour for fundamentals, earnings and ownership; 5 minutes for technicals).
+`python main.py research-pack NVDA` prints the same four summaries in the terminal (add `--mock` to test).
+The code lives in `research_data.py` (data) and `indicators.py` (pure indicator maths, unit-tested).
+
+- **Peers**: the ticker against its peer group:
+  - price, market cap, 1M/3M/1Y return, P/E, forward P/E, EV/EBITDA, revenue growth, margins, ROE, debt/equity and dividend yield;
+  - a peer-median row, plus a bar chart of any one metric;
+  - green/red marks better/worse than the median only where the direction is clear: higher is better for returns, growth, margins and ROE, lower is better for debt/equity. Valuation, size and yield stay neutral.
+  - Peers come from `peers.json` (defaults for ~40 large caps; edit them with **Edit peers**, new tickers are checked against Alpaca). Otherwise they're watchlist names in the same industry, then the same sector, then the sector ETF.
+  - **Valuation context** shows the ticker's own P/E at each fiscal year end (adjusted close ÷ that year's diluted EPS). yfinance keeps about 4 years, so it's "4-year range" rather than 5.
+- **Earnings**:
+  - next report date and time, with a red chip within 7 days, plus an "Earnings in N days" chip in the Workspace header within 14 days;
+  - the last 8 quarters: estimate vs reported EPS, surprise %, and the move in the first session that could react (same day for pre-market reports, next day for after-close ones);
+  - beat rate, average surprise and average move;
+  - EPS estimate trend and revisions, and upgrades/downgrades from the last 90 days.
+- **Technicals**, computed from Alpaca daily bars (split-adjusted):
+  - RSI(14), MACD(12, 26, 9), 20-day Bollinger Bands, ATR(14);
+  - the 3 nearest support/resistance levels from 6-month swing highs/lows, and the 52-week range;
+  - relative strength vs the sector ETF and SPY over 3M and 1Y, rebased to 100;
+  - a one-line plain-English summary.
+- **Ownership**: institutional and insider %, top 10 institutional holders, and insider transactions from the last 6 months with net buy/sell in shares and dollars. Grants and gifts are counted separately.
+
+**The Analyst uses all of it.** The fact sheet adds compact summaries of the peer comparison, earnings record and
+next date, technical levels, ownership/insider activity, and the market regime (kept to roughly 3,000 tokens). Notes
+now have these sections: Summary · Valuation vs peers · Earnings track record and upcoming catalyst · Technical
+picture · Bull case · Bear case · What would change this view · Data limitations.
+
+**Earnings rule:** if earnings are within 3 trading days, code adds an explicit line at the top of the Summary
+and lowers the conviction by 1 (in the note and the proposal). It is code, not the prompt, so it always applies.
+US holidays are not excluded from "trading days". The Risk agent is unchanged.
+
+**Limits of yfinance:** it's unofficial and free:
+- fields can be missing, late or restated;
+- ETFs have no earnings, financials or ownership, so those tabs say "unavailable";
+- 13F holdings lag by up to a quarter;
+- the earnings calendar can be stale, so the next date comes from the earnings list first and the calendar only as a fallback.
+
+Always check anything important against the company's filings.
+
+## Watchlist
+
+Edit it from the app (**Edit watchlist** on the Watchlist or Settings page, or the star button on the Workspace) or the terminal
+(`python main.py watchlist add AMD`, `... remove TSLA`, `... reset`). New tickers are checked against Alpaca.
+Saved in `watchlist.json`; Research, the Watchlist page and the Workspace use it immediately.
+
+## Your own trade ideas
+
+**New trade idea** (Watchlist page, or on the Workspace pre-filled with the ticker): ticker, BUY/SELL, thesis, conviction,
+and size as **shares**, **dollars**, **% of portfolio**, or **let Risk decide**.
+- **Ask AI to challenge it first**: the Analyst reviews your thesis against the data and argues the other side;
+  you then submit, edit or drop it.
+- **Allow it to exceed my risk rules**: Risk warns instead of trimming. Hard limits still apply
+  (you can't spend cash you don't have or sell shares you don't hold).
+
+Your idea goes through Risk (which shows what you asked for vs what it sized, and why) and then onto Approvals
+tagged "Your idea". The minimum-conviction rule doesn't apply to your own ideas. The scorecard has a
+"You: your own ideas" row so you can compare your picks with the AI's.
+
+## Analyst (deep dive on any ticker)
+
+`python main.py analyze NVDA` or the Workspace **AI Research** tab. Three steps, like FinRobot's Data -> Concept -> Thesis chain:
+1. **Data** (code): 1 year of prices vs SPY (returns, volatility, moving averages, 52-week range, drawdown),
+   fundamentals from Yahoo Finance (valuation, margins, growth, annual income statement), the deep research
+   summaries (peers, earnings, technicals, ownership, see above), the market regime, and 7 days of headlines.
+2. **Interpret** (Claude): what the numbers mean, plus what information is missing.
+3. **Thesis** (Claude): a research note (summary, evidence, bull/bear case, catalysts, what would change the view)
+   and an optional trade proposal. From the app you can send the proposal into the normal pipeline,
+   where it still goes through the Risk agent and your approval. The scorecard tracks Analyst proposals separately.
+
+Paste anything else worth knowing (e.g. earnings-call notes) into "Extra context".
+
+## Bull vs Bear debate
+
+`python main.py debate NVDA [--rounds 2]` or Workspace > **AI Research** > *Bull vs Bear debate*. A TradingAgents-style
+alternative to the quick note: a Bull analyst and a Bear analyst argue from the same fact sheet, and a senior Portfolio
+Manager judge decides. The quick note is still there and is the cheaper option for a fast read.
+
+How it works (`agents/debate.py`):
+1. **Facts**: the same fact sheet the quick note uses (prices, fundamentals, peers, earnings, technicals, ownership,
+   market regime, headlines, your extra context).
+2. **Opening cases**: Bull and Bear each make 3-5 arguments, run in parallel. Each argument has a point, the evidence
+   (it must quote numbers from the fact sheet) and a strength from 1 to 5.
+3. **Rebuttals**: 1 round by default (`DEBATE_ROUNDS`), at most 2. Each side answers the other and says what it concedes.
+4. **Fact check** (plain code, not AI): every number in the evidence is looked up in the fact sheet. It allows for
+   rounding (12.3 matches 12.34), % vs fraction (75% matches 0.7494), sign, and $B/$M/$T (the income statement is
+   in USD millions).
+5. **Judge**:
+   - sees both cases, the rebuttals, the fact check, the market regime and your previous note on the ticker;
+   - writes the note: Verdict (view, conviction, winner), strongest bull and bear arguments, where the debate was
+     decided, bull/base/bear scenarios, changes since the last note, what would change the view, and data limitations;
+   - adds a trade proposal.
+6. **Rules in code**: a **Draw** means no trade, then the earnings rule (within 3 trading days: say so and lower
+   conviction by 1).
+
+**Reading the fact-check badges**:
+- **✓ verified**: every number in that argument appears in the fact sheet.
+- **⚠ unverified**: at least one number doesn't (listed under the card). Often it's the debater's own maths or a
+  number that was misremembered. The judge is told not to rely on these. Mock mode plants one on purpose so you can
+  see it.
+- **no number cited**: a qualitative point; weigh it yourself.
+
+The fact check confirms that a number *exists* in the data, not that it was used correctly.
+
+**Proposals**: "Send to pipeline" works like the quick note's and still goes through Risk and your approval. Debate
+ideas are tagged *from Debate* on Approvals, and the scorecard has separate rows for **Analyst: quick note** and
+**Analyst: debate**, so you can see which mode picks better trades.
+
+**Challenge your own idea**: in **New trade idea**, tick *Ask AI to challenge it first* and pick **Full debate**.
+- Your thesis becomes the opening case for your side (Bull if you BUY, Bear if you SELL).
+- The AI argues the other side and rebuts you; your side stays in your own words, with no AI rebuttal.
+- The judge says whether your idea holds up.
+
+**Models and cost**: the debaters run on `DEBATE_MODEL` (default Haiku) and the judge on `JUDGE_MODEL` (default
+Sonnet), both set in `.env`. Prices for the cost estimates are in `config.MODEL_PRICES`. Every call has a
+`max_tokens` cap, and the per-step tokens and cost are shown under each debate. One round costs about **US$0.05**,
+almost all of it the judge. A second round adds about half a cent.
+
+## Morning automation (Windows Task Scheduler)
+
+`run_daily.bat` runs `python main.py daily`: sync fills -> Research -> Risk -> daily report, logging to `logs/daily.log`.
+It never approves or sends trades. To schedule it:
+1. Open **Task Scheduler** -> **Create Basic Task** -> name it "AI trading firm".
+2. Trigger: **Daily**, at e.g. **06:30** (after the US close in Perth time). Tuesday-Saturday covers US trading days.
+3. Action: **Start a program** -> Browse to `run_daily.bat` in this folder.
+4. In the task's Properties tick **Run whether user is logged on or not** if you want it to run without you signed in.

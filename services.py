@@ -1,0 +1,642 @@
+"""The firm's workflow in one place. Both the terminal (main.py) and the app (app.py)
+call these functions, so they always behave the same way.
+
+Every function takes mock=True/False. Mock = fake data, no AI, no keys, free.
+"""
+import json
+
+import pandas as pd
+
+import config
+import db
+import market_data
+import market_pulse as mp
+import portfolio as pf
+from agents import execution, performance, research, risk
+
+
+class MissingKeys(Exception):
+    pass
+
+
+def require_keys(mock):
+    if not mock and config.missing_keys():
+        raise MissingKeys(f"Missing in .env: {', '.join(config.missing_keys())}. "
+                          "Fill them in, or use mock mode for a free test.")
+
+
+# --------------------------------------------------------------------------
+# Research
+# --------------------------------------------------------------------------
+def run_research(mock=False):
+    require_keys(mock)
+    snapshot, headlines, as_of = market_data.get_market_snapshot(config.watchlist(), mock=mock)
+    try:   # market context is a bonus: Research still runs if it can't be computed
+        pulse = market_pulse(mock)
+        market = {"label": pulse["regime"]["label"], "summary": pulse["regime"]["summary"],
+                  "block": mp.research_context(pulse)}
+        regime = mp.regime_log(pulse)
+    except Exception:
+        market, regime = None, None
+    result = research.run(snapshot, headlines, as_of, mock=mock, market=market)
+    conn = db.connect()
+    run_id = db.log_run(conn, "research", None if mock else config.RESEARCH_MODEL, mock, result["usage"],
+                        json.dumps({"market_view": result["market_view"], "regime": regime, "raw": result["raw"]}))
+    db.save_ideas(conn, run_id, result["ideas"], snapshot["last_close"].to_dict())
+    return {**result, "run_id": run_id, "as_of": as_of, "n_tickers": len(snapshot), "n_headlines": len(headlines),
+            "regime": regime}
+
+
+# --------------------------------------------------------------------------
+# Market Pulse (whole-market context)
+# --------------------------------------------------------------------------
+def market_pulse(mock=False):
+    """Indices, sectors, macro, watchlist breadth and the rule-based regime. Never needs the AI."""
+    return mp.get_pulse(config.watchlist(), mock)
+
+
+def combine_pulse(prices, macro):
+    """For callers that cache prices and macro separately (the app)."""
+    return mp.combine(prices, macro)
+
+
+def market_narrative(pulse, mock=False):
+    """3-sentence AI read of the pulse (Haiku). Logged, so it is reused until you ask for a new one."""
+    from agents import reporting
+
+    if not mock and not config.ANTHROPIC_API_KEY:
+        raise MissingKeys("Missing in .env: ANTHROPIC_API_KEY. Needed for the AI market read.")
+    text, usage = reporting.market_read(mp.narrative_facts(pulse), mock)
+    db.log_run(db.connect(), "market_read", None if mock else config.REPORT_MODEL, mock, usage,
+               json.dumps({"text": text, "as_of": pulse.get("as_of"), "label": pulse["regime"]["label"]}))
+    return {"text": text, "usage": usage}
+
+
+def latest_market_narrative(mock=False):
+    """(started_at, text, as_of) of the last AI market read, or (None, None, None)."""
+    row = db.connect().execute(
+        "SELECT started_at, raw_output FROM runs WHERE agent='market_read' AND mock=? ORDER BY id DESC LIMIT 1",
+        (int(mock),)).fetchone()
+    if not row:
+        return None, None, None
+    raw = json.loads(row["raw_output"])
+    return row["started_at"], raw.get("text"), raw.get("as_of")
+
+
+def latest_market_view(mock=False):
+    row = db.connect().execute(
+        "SELECT started_at, raw_output FROM runs WHERE agent='research' AND mock=? ORDER BY id DESC LIMIT 1",
+        (int(mock),)).fetchone()
+    if not row:
+        return None, None
+    try:
+        view = json.loads(row["raw_output"]).get("market_view")
+    except (json.JSONDecodeError, AttributeError):   # runs logged before this field existed
+        view = None
+    return row["started_at"], view
+
+
+# --------------------------------------------------------------------------
+# Risk
+# --------------------------------------------------------------------------
+def run_risk(mock=False, portfolio_override=None):
+    require_keys(mock)
+    conn = db.connect()
+    rules = risk.load_rules()
+    ideas = [dict(r) for r in db.pending_ideas(conn, "pending_risk", mock)]
+    port = portfolio_override or pf.get_portfolio(mock=mock)
+    tickers = sorted({i["ticker"] for i in ideas} | set(port.positions))
+    out = {"portfolio": port, "rules": rules, "decisions": [], "stop_sells": []}
+    if not tickers:
+        return out
+
+    snapshot, _, _ = market_data.get_market_snapshot(tickers, mock=mock)
+    decisions, stop_sells = risk.review(ideas, snapshot, port, rules)
+    run_id = db.log_run(conn, "risk", None, mock, {},
+                        json.dumps({"rules": rules, "equity": port.equity, "cash": port.cash,
+                                    "decisions": decisions, "stop_loss": stop_sells}))
+    for d in decisions:
+        conn.execute(
+            "UPDATE ideas SET status=?, risk_note=?, qty=?, target_pct=?, risk_price=?, risk_run_id=? WHERE id=?",
+            (d["status"], d["note"], d["qty"], d["target_pct"], d["price"], run_id, d["idea_id"]))
+    for s in stop_sells:
+        conn.execute(
+            "INSERT INTO ideas (run_id, created_at, ticker, action, conviction, entry_price, thesis, evidence, risks, "
+            "status, source, risk_note, qty, target_pct, risk_price, risk_run_id) "
+            "VALUES (?, ?, ?, 'SELL', 5, ?, ?, '[]', '', 'pending_approval', 'stop_loss', ?, ?, 0, ?, ?)",
+            (run_id, db.now_utc(), s["ticker"], s["price"], "Stop-loss rule triggered.",
+             s["note"], s["qty"], s["price"], run_id))
+    conn.commit()
+    by_id = {i["id"]: i for i in ideas}
+    out["decisions"] = [{**d, **{k: by_id[d["idea_id"]][k] for k in ("ticker", "action", "conviction")}}
+                        for d in decisions]
+    out["stop_sells"] = stop_sells
+    return out
+
+
+# --------------------------------------------------------------------------
+# Your decisions
+# --------------------------------------------------------------------------
+def ideas_with_status(status, mock=False):
+    return [dict(r) for r in db.pending_ideas(db.connect(), status, mock)]
+
+
+def decide(idea_id, approve, note=""):
+    conn = db.connect()
+    conn.execute("UPDATE ideas SET status=?, decided_at=?, decision_note=? WHERE id=? AND status='pending_approval'",
+                 ("approved" if approve else "rejected", db.now_utc(), note, idea_id))
+    conn.commit()
+
+
+# --------------------------------------------------------------------------
+# Execution
+# --------------------------------------------------------------------------
+def market_clock(mock=False):
+    require_keys(mock)
+    return execution.market_clock(mock)
+
+
+def execute_approved(mock=False):
+    """Send every approved trade. Returns list of (idea, ok, message)."""
+    require_keys(mock)
+    conn = db.connect()
+    results = []
+    for r in ideas_with_status("approved", mock):
+        try:
+            res = execution.submit(r, mock)
+            conn.execute("UPDATE ideas SET status='submitted', order_id=?, order_status=?, submitted_at=? WHERE id=?",
+                         (res["order_id"], res["order_status"], db.now_utc(), r["id"]))
+            results.append((r, True, res["order_status"]))
+        except Exception as e:  # one bad order should not stop the others
+            conn.execute("UPDATE ideas SET status='failed', order_status=? WHERE id=?", (f"error: {e}"[:300], r["id"]))
+            results.append((r, False, str(e)))
+        conn.commit()
+    return results
+
+
+def sync_orders(mock=False):
+    """Check submitted orders. Returns list of (idea, state, detail)."""
+    require_keys(mock)
+    conn = db.connect()
+    results = []
+    for r in ideas_with_status("submitted", mock):
+        res = execution.check(r, mock)
+        st = res["order_status"]
+        if st == "filled":
+            conn.execute("UPDATE ideas SET status='executed', order_status=?, fill_price=?, filled_at=? WHERE id=?",
+                         (st, res["fill_price"], res["filled_at"] or db.now_utc(), r["id"]))
+            slip = (res["fill_price"] / r["risk_price"] - 1) * 100 if r["risk_price"] else 0
+            results.append((r, "filled", f"@ ${res['fill_price']:,.2f} ({slip:+.2f}% vs planned ${r['risk_price']:,.2f})"))
+        elif st in execution.FINAL_FAIL:
+            conn.execute("UPDATE ideas SET status='failed', order_status=? WHERE id=?", (st, r["id"]))
+            results.append((r, "failed", f"order {st}"))
+        else:
+            conn.execute("UPDATE ideas SET order_status=? WHERE id=?", (st, r["id"]))
+            results.append((r, "waiting", f"{st} (filled {res['filled_qty']:g}/{r['qty']})"))
+    conn.commit()
+    return results
+
+
+# --------------------------------------------------------------------------
+# Portfolio & performance
+# --------------------------------------------------------------------------
+def get_portfolio(mock=False):
+    require_keys(mock)
+    return pf.get_portfolio(mock=mock)
+
+
+def run_performance(mock=False, save=True):
+    require_keys(mock)
+    conn = db.connect()
+    ideas = [dict(r) for r in conn.execute(
+        "SELECT i.* FROM ideas i JOIN runs r ON r.id = i.run_id WHERE r.mock = ? ORDER BY i.id", (int(mock),))]
+    port = pf.get_portfolio(mock=mock)
+    oldest = min([i["created_at"][:10] for i in ideas], default=db.now_utc()[:10])
+    bars = performance.load_bars({i["ticker"] for i in ideas} | set(port.positions), oldest, mock=mock)
+    equity = performance.equity_history(mock=mock)
+    firm, spy = performance.firm_vs_spy(equity, bars)
+    scores = performance.score_ideas(ideas, bars)
+    card = performance.scorecard(scores)
+    slip = scores["slippage_%"].dropna() if "slippage_%" in scores else pd.Series(dtype=float)
+
+    # Both curves rebased to 100 for a like-for-like chart
+    curve = pd.DataFrame()
+    if len(equity) >= 2:
+        spy_s = bars[bars["symbol"] == "SPY"].set_index("timestamp")["close"]
+        spy_s.index = spy_s.index.normalize()
+        eq = equity.copy()
+        eq.index = eq.index.normalize()
+        curve = pd.concat({"Firm": eq, "SPY": spy_s}, axis=1).dropna()
+        if not curve.empty:
+            curve = curve / curve.iloc[0] * 100
+
+    out = {"portfolio": port, "equity": equity, "firm": firm, "spy": spy, "scores": scores,
+           "scorecard": card, "slippage": slip, "curve": curve}
+    if save:
+        out_dir = config.BASE_DIR / "reports"
+        out_dir.mkdir(exist_ok=True)
+        stamp = db.now_utc()[:10]
+        scores.to_csv(out_dir / f"idea_scores_{stamp}.csv", index=False)
+        if len(equity):
+            equity.rename("equity").to_csv(out_dir / "equity_curve.csv", index_label="date")
+        db.log_run(conn, "performance", None, mock, {},
+                   json.dumps({"firm": firm, "spy": spy,
+                               "scorecard": card.reset_index().to_dict("records") if not card.empty else []},
+                              default=str))
+        out["saved"] = [f"reports/idea_scores_{stamp}.csv", "reports/equity_curve.csv"]
+    return out
+
+
+def ideas_log(mock=False, limit=500):
+    return pd.read_sql_query(
+        "SELECT i.id, i.created_at, i.ticker, i.action, i.conviction, i.status, i.qty, i.risk_price, "
+        "i.fill_price, i.source, i.thesis, i.risk_note, i.decision_note FROM ideas i "
+        "JOIN runs r ON r.id = i.run_id WHERE r.mock = ? ORDER BY i.id DESC LIMIT ?",
+        db.connect(), params=(int(mock), limit))
+
+
+# --------------------------------------------------------------------------
+# Morning Brief
+# --------------------------------------------------------------------------
+NEAR_STOP_PCT = 3.0      # a position this close to its stop-loss needs attention
+EARNINGS_SOON_DAYS = 7
+
+
+def equity_history(mock=False):
+    return performance.equity_history(mock=mock)
+
+
+def upcoming_earnings(tickers, mock=False):
+    """{ticker: next_earnings dict} for tickers with a known date (parallel yfinance lookups)."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    import research_data
+
+    tickers = sorted(set(t.upper() for t in tickers))
+    if not tickers:
+        return {}
+    with ThreadPoolExecutor(max_workers=min(8, len(tickers))) as pool:
+        found = dict(zip(tickers, pool.map(lambda t: research_data.next_earnings(t, mock), tickers)))
+    return {t: e for t, e in found.items() if e}
+
+
+def attention_items(waiting, positions, stop_loss_pct, earnings, failed, held=(), near_stop_pct=NEAR_STOP_PCT,
+                    earnings_days=EARNINGS_SOON_DAYS):
+    """What needs the PM today (pure, no I/O). Most urgent first.
+    waiting: ideas pending approval · positions: [{ticker, unrealized_pl_pct}] · earnings: {ticker: {days_until,...}}
+    failed: failed ideas/orders · held: tickers the firm holds (marks earnings on holdings)."""
+    items = []
+    if waiting:
+        items.append({"kind": "approval", "level": "warn", "ticker": None, "count": len(waiting),
+                      "text": f"{len(waiting)} trade{'s' if len(waiting) != 1 else ''} waiting for your approval"})
+    for p in positions:
+        room = p["unrealized_pl_pct"] + stop_loss_pct   # % the price can still fall before the stop
+        if room <= near_stop_pct:
+            items.append({"kind": "near_stop", "level": "down", "ticker": p["ticker"], "room": round(room, 2),
+                          "text": (f"{p['ticker']} is {room:.1f}% above its stop-loss" if room > 0 else
+                                   f"{p['ticker']} is through its stop-loss ({p['unrealized_pl_pct']:+.1f}%)")})
+    for f in failed:
+        items.append({"kind": "failed", "level": "down", "ticker": f.get("ticker"),
+                      "text": f"Order failed: {f.get('action', '')} {f.get('qty') or ''} {f.get('ticker', '')} "
+                              f"({f.get('order_status') or 'failed'})".replace("  ", " ")})
+    held = set(held)
+    for t, e in sorted(earnings.items(), key=lambda kv: (kv[1].get("days_until") is None, kv[1].get("days_until"))):
+        d = e.get("days_until")
+        if d is not None and 0 <= d <= earnings_days:
+            when = "today" if d == 0 else "tomorrow" if d == 1 else f"in {d} days"
+            items.append({"kind": "earnings", "level": "info", "ticker": t, "days": d, "held": t in held,
+                          "text": f"{t} reports earnings {when} ({e['next_date']})"
+                                  + (" · you hold it" if t in held else "")})
+    return items
+
+
+def failed_orders(mock=False, days=7):
+    from datetime import datetime, timedelta, timezone
+
+    since = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat(timespec="seconds")
+    return [i for i in ideas_with_status("failed", mock) if (i.get("submitted_at") or i.get("created_at") or "") >= since]
+
+
+def latest_report_excerpt(max_lines=4):
+    """(file name, first lines) of the newest daily report, or (None, None)."""
+    daily = [p for p in list_reports() if p.name.startswith("daily_")]
+    if not daily:
+        return None, None
+    lines = [ln.strip() for ln in daily[0].read_text(encoding="utf-8").splitlines()
+             if ln.strip() and not ln.startswith("#")]
+    return daily[0].name, lines[:max_lines]
+
+
+def ai_spend(mock=False, month=None):
+    """Estimated AI spend for a month ('YYYY-MM', default this month, UTC). Debates store their own
+    per-step cost (they mix models); other runs are priced from config.MODEL_PRICES."""
+    month = month or db.now_utc()[:7]
+    rows = db.connect().execute(
+        "SELECT agent, model, input_tokens, output_tokens, raw_output FROM runs "
+        "WHERE mock=? AND substr(started_at, 1, 7)=? AND COALESCE(input_tokens, 0) > 0", (int(mock), month)).fetchall()
+    total, by_agent = 0.0, {}
+    for r in rows:
+        cost = None
+        if r["agent"] == "debate":
+            try:
+                cost = (json.loads(r["raw_output"]).get("usage") or {}).get("cost")
+            except (json.JSONDecodeError, TypeError):
+                cost = None
+        if cost is None:
+            cost = config.estimate_cost(r["model"] or config.RESEARCH_MODEL, r["input_tokens"], r["output_tokens"])
+        total += cost
+        by_agent[r["agent"]] = by_agent.get(r["agent"], 0) + cost
+    return {"month": month, "total": round(total, 4), "runs": len(rows),
+            "by_agent": {k: round(v, 4) for k, v in sorted(by_agent.items(), key=lambda kv: -kv[1])}}
+
+
+# --------------------------------------------------------------------------
+# Settings
+# --------------------------------------------------------------------------
+def save_rules(new_rules):
+    with open(risk.RULES_PATH, encoding="utf-8") as f:
+        current = json.load(f)
+    current.update(new_rules)
+    with open(risk.RULES_PATH, "w", encoding="utf-8") as f:
+        json.dump(current, f, indent=2)
+
+
+# --------------------------------------------------------------------------
+# Analyst (deep dive on one ticker)
+# --------------------------------------------------------------------------
+def run_analyst(ticker, context="", mock=False):
+    from agents import analyst
+
+    require_keys(mock)
+    r = analyst.run(ticker, context, mock)
+    conn = db.connect()
+    run_id = db.log_run(conn, "analyst", None if mock else analyst.ANALYST_MODEL, mock, r["usage"], json.dumps({
+        "ticker": r["ticker"], "as_of": r["as_of"], "note": r["note"], "proposal": r["proposal"],
+        "observations": r["observations"], "fact_sheet": r["fact_sheet"], "context": context,
+        "last_close": r["data"]["stock"]["last_close"]}))
+    return {**r, "run_id": run_id}
+
+
+# --------------------------------------------------------------------------
+# Deep research (Workspace tabs + research-pack)
+# --------------------------------------------------------------------------
+def research_pack(ticker, mock=False):
+    import research_data
+
+    return research_data.research_pack(ticker, mock)
+
+
+def save_peers(ticker, peers, mock=False):
+    """Validate each new peer with Alpaca, then save to peers.json. Returns (saved_list, problems)."""
+    import research_data
+
+    current = set(research_data.load_peer_file().get(ticker.upper(), []))
+    ok, problems = [], []
+    for p in dict.fromkeys(x.strip().upper() for x in peers if x.strip()):
+        if p == ticker.upper():
+            continue
+        if p in current:
+            ok.append(p)
+            continue
+        good, msg = validate_ticker(p, mock)
+        (ok if good else problems).append(p if good else msg)
+    return research_data.save_peers(ticker, ok), problems
+
+
+NOTE_AGENTS = {"analyst": "quick", "debate": "debate"}   # runs.agent -> note mode
+IDEA_SOURCE = {"analyst": "analyst", "debate": "debate"}  # runs.agent -> ideas.source (scorecard groups)
+
+
+def analyst_notes(mock=False, limit=30, ticker=None):
+    """Quick notes and debates, newest first, each with mode 'quick' or 'debate'."""
+    sql = ("SELECT r.id, r.agent, r.model, r.started_at, r.raw_output, r.input_tokens, r.output_tokens, "
+           "(SELECT COUNT(*) FROM ideas i WHERE i.run_id = r.id) AS sent "
+           "FROM runs r WHERE r.agent IN ('analyst', 'debate') AND r.mock=? ")
+    params = [int(mock)]
+    if ticker:
+        sql += "AND json_extract(r.raw_output, '$.ticker') = ? "
+        params.append(ticker.upper())
+    rows = db.connect().execute(sql + "ORDER BY r.id DESC LIMIT ?", (*params, limit)).fetchall()
+    out = []
+    for r in rows:
+        try:
+            raw = json.loads(r["raw_output"])
+        except (json.JSONDecodeError, TypeError):
+            continue
+        usage = {"input_tokens": r["input_tokens"], "output_tokens": r["output_tokens"]}
+        if r["agent"] == "analyst" and r["input_tokens"]:
+            usage["cost"] = round(config.estimate_cost(r["model"] or config.RESEARCH_MODEL,
+                                                       r["input_tokens"], r["output_tokens"]), 4)
+        out.append({**raw, "run_id": r["id"], "started_at": r["started_at"], "sent": r["sent"] > 0,
+                    "mode": NOTE_AGENTS[r["agent"]], "usage": {**usage, **(raw.get("usage") or {})}})
+    return out
+
+
+def previous_note(ticker, mock=False):
+    """Your latest note on this ticker (either mode), trimmed for the debate judge."""
+    from agents import debate
+
+    notes = analyst_notes(mock, limit=1, ticker=ticker)
+    if not notes:
+        return None
+    n = notes[0]
+    v = debate.parse_verdict(n.get("note", ""))
+    return {"run_id": n["run_id"], "mode": n["mode"], "started_at": n["started_at"], "view": v["view"],
+            "conviction": v["conviction"], "excerpt": n.get("note", "")[:1500]}
+
+
+def send_proposal(run_id):
+    """Put an Analyst or debate trade proposal into the normal pipeline (it still goes through Risk and you)."""
+    conn = db.connect()
+    if conn.execute("SELECT 1 FROM ideas WHERE run_id=?", (run_id,)).fetchone():
+        return False
+    run = conn.execute("SELECT agent, raw_output FROM runs WHERE id=?", (run_id,)).fetchone()
+    if not run or run["agent"] not in IDEA_SOURCE:
+        return False
+    raw = json.loads(run["raw_output"])
+    p = raw["proposal"]
+    if p.get("action") not in ("BUY", "SELL"):
+        return False
+    conn.execute(
+        "INSERT INTO ideas (run_id, created_at, ticker, action, conviction, entry_price, thesis, evidence, risks, source) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (run_id, db.now_utc(), raw["ticker"], p["action"], p["conviction"], raw.get("last_close"),
+         p.get("thesis", ""), json.dumps(p.get("evidence", [])), p.get("risks", ""), IDEA_SOURCE[run["agent"]]))
+    conn.commit()
+    return True
+
+
+# --------------------------------------------------------------------------
+# Bull vs Bear debate
+# --------------------------------------------------------------------------
+def run_debate(ticker, context="", rounds=None, mock=False, user_case=None):
+    """Bull and Bear argue, code fact-checks, the judge decides. Logged as one run (agent='debate')."""
+    from agents import debate
+
+    require_keys(mock)
+    prev = previous_note(ticker, mock)
+    r = debate.run(ticker, context, rounds, mock, previous=prev, user_case=user_case)
+    transcript = {k: r[k] for k in ("ticker", "as_of", "rounds", "cases", "rebuttals", "fact_check", "verdict",
+                                    "note", "proposal", "steps", "usage", "errors", "previous_run_id", "user_side",
+                                    "fact_sheet", "context", "last_close")}
+    transcript["mode"] = "debate"
+    run_id = db.log_run(db.connect(), "debate", None if mock else config.JUDGE_MODEL, mock, r["usage"],
+                        json.dumps(transcript, default=str))
+    return {**r, "run_id": run_id, "mode": "debate"}
+
+
+# --------------------------------------------------------------------------
+# Reporting
+# --------------------------------------------------------------------------
+def build_report_facts(period="daily", mock=False):
+    from datetime import datetime, timedelta, timezone
+
+    since = (datetime.now(timezone.utc) - timedelta(days=1 if period == "daily" else 7)).isoformat(timespec="seconds")
+    perf = run_performance(mock, save=False)
+    port = perf["portfolio"]
+    rules = risk.load_rules()
+    conn = db.connect()
+    ideas = [dict(r) for r in conn.execute(
+        "SELECT i.id, i.created_at, i.ticker, i.action, i.conviction, i.status, i.source, i.qty, i.thesis, "
+        "i.risk_note, i.decision_note, i.risk_price, i.fill_price, i.order_status FROM ideas i "
+        "JOIN runs r ON r.id = i.run_id WHERE r.mock = ? AND (i.created_at >= ? OR i.decided_at >= ? "
+        "OR i.submitted_at >= ? OR i.filled_at >= ?) ORDER BY i.id",
+        (int(mock), since, since, since, since))]
+    spend = conn.execute("SELECT COALESCE(SUM(input_tokens),0), COALESCE(SUM(output_tokens),0) FROM runs "
+                         "WHERE mock=? AND started_at >= ?", (int(mock), since)).fetchone()
+    return {
+        "period": period, "since_utc": since,
+        "portfolio": {"equity": round(port.equity, 2), "cash": round(port.cash, 2),
+                      "cash_pct": round(port.cash / port.equity * 100, 1),
+                      "positions": [{"ticker": p.ticker, "qty": p.qty, "value": round(p.market_value, 2),
+                                     "pl_pct": round(p.unrealized_pl_pct, 2),
+                                     "room_to_stop_pct": round(p.unrealized_pl_pct + rules["stop_loss_pct"], 2)}
+                                    for p in port.positions.values()]},
+        "firm_vs_spy": {"firm": perf["firm"], "spy": perf["spy"]},
+        "scorecard": perf["scorecard"].reset_index().to_dict("records") if not perf["scorecard"].empty else [],
+        "avg_slippage_pct": None if perf["slippage"].empty else round(perf["slippage"].mean(), 3),
+        "ideas": ideas,
+        "waiting_for_approval": len(ideas_with_status("pending_approval", mock)),
+        "risk_rules": rules,
+        "ai_tokens_used": {"input": spend[0], "output": spend[1]},
+    }
+
+
+def run_report(period="daily", mock=False):
+    from agents import reporting
+
+    require_keys(mock)
+    facts = build_report_facts(period, mock)
+    text, usage = reporting.write(facts, period, mock)
+    stamp = db.now_utc()[:10]
+    out_dir = config.BASE_DIR / "reports"
+    out_dir.mkdir(exist_ok=True)
+    path = out_dir / f"{period}_{stamp}{'_mock' if mock else ''}.md"
+    path.write_text(f"# {period.title()} report · {stamp}\n\n{text}\n", encoding="utf-8")
+    db.log_run(db.connect(), "reporting", None if mock else config.REPORT_MODEL, mock, usage,
+               json.dumps({"period": period, "path": str(path.name)}))
+    return {"text": text, "path": path, "usage": usage}
+
+
+def list_reports():
+    """Newest first (by date in the name, then daily before weekly)."""
+    out_dir = config.BASE_DIR / "reports"
+    if not out_dir.exists():
+        return []
+    return sorted(out_dir.glob("*.md"), key=lambda p: (p.stem.split("_")[1] if "_" in p.stem else "", p.name),
+                  reverse=True)
+
+
+# --------------------------------------------------------------------------
+# Watchlist
+# --------------------------------------------------------------------------
+def validate_ticker(ticker, mock=False):
+    """Returns (ok, message). Real mode asks Alpaca whether the symbol exists and is tradable."""
+    import re
+
+    t = ticker.strip().upper()
+    if not re.fullmatch(r"[A-Z][A-Z0-9.]{0,5}", t):
+        return False, f"'{ticker}' doesn't look like a US ticker (letters, up to 6 characters)."
+    if mock:
+        return True, f"{t} added (mock mode: not checked)."
+    require_keys(mock)
+    from alpaca.trading.client import TradingClient
+
+    try:
+        asset = TradingClient(config.ALPACA_API_KEY, config.ALPACA_SECRET_KEY, paper=True).get_asset(t)
+    except Exception:
+        return False, f"Alpaca doesn't know {t}. Check the spelling (US-listed stocks and ETFs only)."
+    if not asset.tradable:
+        return False, f"{t} exists but isn't tradable on Alpaca."
+    return True, f"{t} ({asset.name}) added."
+
+
+def add_to_watchlist(ticker, mock=False):
+    ok, msg = validate_ticker(ticker, mock)
+    if ok:
+        wl = config.watchlist()
+        t = ticker.strip().upper()
+        if t in wl:
+            return False, f"{t} is already on the watchlist."
+        config.save_watchlist(wl + [t])
+    return ok, msg
+
+
+def remove_from_watchlist(ticker):
+    wl = [t for t in config.watchlist() if t != ticker.upper()]
+    if not wl:
+        return False, "The watchlist can't be empty."
+    config.save_watchlist(wl)
+    return True, f"{ticker.upper()} removed."
+
+
+# --------------------------------------------------------------------------
+# Your own trade ideas
+# --------------------------------------------------------------------------
+SIZE_MODES = ("Let Risk decide", "Number of shares", "Dollar amount", "% of portfolio")
+
+
+def submit_manual_idea(ticker, action, thesis, conviction=3, size_mode="Let Risk decide", size_value=None,
+                       override=False, mock=False):
+    """Log your own idea. It then goes through Risk and Approvals like any other idea."""
+    ticker, action = ticker.strip().upper(), action.upper()
+    if action not in ("BUY", "SELL"):
+        raise ValueError("Action must be BUY or SELL.")
+    if not thesis.strip():
+        raise ValueError("Write a short thesis: it's how the scorecard learns from your ideas.")
+    if size_mode not in SIZE_MODES:
+        raise ValueError(f"Unknown size mode {size_mode!r}.")
+    req = {"req_qty": None, "req_value": None, "req_pct": None}
+    if size_mode != "Let Risk decide":
+        if not size_value or size_value <= 0:
+            raise ValueError("Enter a size above zero, or choose 'Let Risk decide'.")
+        key = {"Number of shares": "req_qty", "Dollar amount": "req_value", "% of portfolio": "req_pct"}[size_mode]
+        req[key] = int(size_value) if key == "req_qty" else float(size_value)
+    conn = db.connect()
+    run_id = db.log_run(conn, "manual", None, mock, {},
+                        json.dumps({"ticker": ticker, "action": action, "size_mode": size_mode,
+                                    "size_value": size_value, "override": override}))
+    cur = conn.execute(
+        "INSERT INTO ideas (run_id, created_at, ticker, action, conviction, thesis, evidence, risks, source, "
+        "req_qty, req_value, req_pct, override_rules) VALUES (?, ?, ?, ?, ?, ?, '[]', '', 'manual', ?, ?, ?, ?)",
+        (run_id, db.now_utc(), ticker, action, int(conviction), thesis.strip(),
+         req["req_qty"], req["req_value"], req["req_pct"], int(bool(override))))
+    conn.commit()
+    return cur.lastrowid
+
+
+def challenge_idea(ticker, action, thesis, mock=False, mode="quick", conviction=3):
+    """Have the AI test your idea against the data.
+    quick:  the Analyst reviews it and argues the other side.
+    debate: your thesis is the opening case for your side (Bull for BUY, Bear for SELL); the AI argues
+            the other side and rebuts you; the judge decides whether your idea holds up."""
+    action = action.upper()
+    if mode == "debate":
+        side = "bull" if action == "BUY" else "bear"
+        return run_debate(ticker, f"The portfolio manager proposes to {action} {ticker.upper()}.", None, mock,
+                          user_case={"side": side, "thesis": thesis, "conviction": conviction})
+    context = (f"The portfolio manager wants to {action} {ticker.upper()}. Their thesis: \"{thesis.strip()}\".\n"
+               "Act as a sceptical reviewer: say where the data supports this thesis, where it contradicts it, "
+               "and what the strongest counter-argument is. Your proposal should state whether YOU would make "
+               "this trade (use NONE if you would not).")
+    return {**run_analyst(ticker, context, mock), "mode": "quick"}
