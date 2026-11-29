@@ -61,6 +61,104 @@ CREATE TABLE IF NOT EXISTS note_comments (
     created_at TEXT NOT NULL,
     comment    TEXT NOT NULL
 );
+
+-- Ask your data (analytics/): reference data and results stored for SQL analysis
+CREATE TABLE IF NOT EXISTS tickers (          -- company name and sector per ticker (from Yahoo Finance profiles)
+    ticker     TEXT PRIMARY KEY,
+    name       TEXT,
+    sector     TEXT,
+    industry   TEXT,
+    updated_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS idea_scores (      -- latest Performance scoring of each idea vs SPY
+    idea_id   INTEGER PRIMARY KEY REFERENCES ideas(id),
+    scored_at TEXT NOT NULL,
+    days_held INTEGER,
+    ret_pct   REAL,                          -- idea return % since it was made (SELL ideas: positive if price fell)
+    spy_pct   REAL,                          -- SPY return % over the same days
+    alpha_pct REAL,                          -- ret_pct - spy_pct
+    beat_spy  INTEGER                        -- 1 if ret_pct > spy_pct
+);
+
+CREATE TABLE IF NOT EXISTS model_prices (     -- US$ per million tokens, synced from config.MODEL_PRICES
+    model        TEXT PRIMARY KEY,
+    input_per_m  REAL NOT NULL,
+    output_per_m REAL NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS ask_feedback (     -- thumbs up/down on 'Ask your data' answers
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at TEXT NOT NULL,
+    question   TEXT NOT NULL,
+    sql        TEXT,
+    rating     INTEGER NOT NULL              -- 1 = correct/helpful, -1 = wrong/unhelpful
+);
+"""
+
+# Analysis views for 'Ask your data' and Power BI (business-friendly, documented in analytics/schema.md).
+# Recreated only when VIEWS_VERSION changes (stored in app_settings), never on every connect.
+VIEWS_VERSION = "ask-v1"
+VIEWS = """
+DROP VIEW IF EXISTS v_ideas;
+CREATE VIEW v_ideas AS
+SELECT i.id AS idea_id, i.run_id, r.mock, r.agent AS run_agent,
+       i.created_at, date(i.created_at) AS created_date, substr(i.created_at, 1, 7) AS created_month,
+       i.ticker, t.name AS company, t.sector,
+       i.action, i.conviction, i.status,
+       COALESCE(i.source, 'research') AS source,
+       CASE WHEN i.source = 'manual' THEN 'you' WHEN i.source = 'stop_loss' THEN 'rule' ELSE 'ai' END AS origin,
+       i.entry_price, i.qty, i.target_pct, i.risk_price,
+       i.qty * i.risk_price AS planned_value,
+       i.fill_price, i.qty * i.fill_price AS fill_value, i.filled_at,
+       i.decided_at, i.decision_note, i.risk_note, i.thesis,
+       CASE WHEN i.status IN ('approved', 'submitted', 'executed', 'failed') THEN 'approved'
+            WHEN i.status = 'rejected' THEN 'rejected' END AS my_decision,
+       s.days_held, s.ret_pct, s.spy_pct, s.alpha_pct, s.beat_spy,
+       CASE WHEN i.status = 'executed' AND s.ret_pct IS NOT NULL
+            THEN i.qty * i.fill_price * s.ret_pct / 100.0 END AS est_pnl_usd
+FROM ideas i
+JOIN runs r ON r.id = i.run_id
+LEFT JOIN tickers t ON t.ticker = i.ticker
+LEFT JOIN idea_scores s ON s.idea_id = i.id;
+
+DROP VIEW IF EXISTS v_trades;
+CREATE VIEW v_trades AS
+SELECT idea_id, mock, ticker, company, sector, action, conviction, source, origin, qty,
+       risk_price AS planned_price, fill_price, fill_value, filled_at,
+       date(filled_at) AS filled_date, substr(filled_at, 1, 7) AS filled_month,
+       CASE WHEN risk_price > 0 THEN (fill_price / risk_price - 1) * 100.0 * (CASE action WHEN 'BUY' THEN 1 ELSE -1 END)
+       END AS slippage_pct,
+       days_held, ret_pct, spy_pct, alpha_pct, beat_spy, est_pnl_usd
+FROM v_ideas WHERE status = 'executed';
+
+DROP VIEW IF EXISTS v_decisions;
+CREATE VIEW v_decisions AS
+SELECT idea_id, mock, ticker, sector, action, conviction, source, origin, status, my_decision,
+       decided_at, date(decided_at) AS decided_date, decision_note,
+       ret_pct, spy_pct, alpha_pct, beat_spy
+FROM v_ideas WHERE my_decision IS NOT NULL;
+
+DROP VIEW IF EXISTS v_idea_results;
+CREATE VIEW v_idea_results AS
+SELECT * FROM v_ideas WHERE ret_pct IS NOT NULL;
+
+DROP VIEW IF EXISTS v_ai_costs;
+CREATE VIEW v_ai_costs AS
+SELECT r.id AS run_id, r.mock, r.agent, r.model, r.started_at,
+       date(r.started_at) AS run_date, substr(r.started_at, 1, 7) AS run_month,
+       COALESCE(r.input_tokens, 0) AS input_tokens, COALESCE(r.output_tokens, 0) AS output_tokens,
+       CASE
+         WHEN r.agent = 'debate' AND json_valid(r.raw_output)
+              AND json_extract(r.raw_output, '$.usage.cost') IS NOT NULL
+           THEN json_extract(r.raw_output, '$.usage.cost')
+         ELSE (COALESCE(r.input_tokens, 0) * COALESCE(p.input_per_m, d.input_per_m)
+               + COALESCE(r.output_tokens, 0) * COALESCE(p.output_per_m, d.output_per_m)) / 1000000.0
+       END AS cost_usd
+FROM runs r
+LEFT JOIN model_prices p ON p.model = r.model
+LEFT JOIN model_prices d ON d.model = 'default'
+WHERE COALESCE(r.input_tokens, 0) + COALESCE(r.output_tokens, 0) > 0;
 """
 
 # Columns added after the first version. connect() adds any that are missing,
@@ -95,8 +193,33 @@ def connect():
     for col, decl in EXTRA_IDEA_COLUMNS.items():
         if col not in existing:
             conn.execute(f"ALTER TABLE ideas ADD COLUMN {col} {decl}")
+    _ensure_views(conn)
     conn.commit()
     return conn
+
+
+def _views_signature():
+    import config
+
+    prices = sorted({**config.MODEL_PRICES, "default": config.DEFAULT_PRICE}.items())
+    return f"{VIEWS_VERSION}|{prices}"
+
+
+def _ensure_views(conn):
+    """Create/refresh the analysis views and the model price table, only when their definition changed."""
+    import config
+
+    sig = _views_signature()
+    row = conn.execute("SELECT value FROM app_settings WHERE key='views_signature'").fetchone()
+    have = conn.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='view' AND name='v_ideas'").fetchone()[0]
+    if row and row[0] == sig and have:
+        return
+    conn.execute("DELETE FROM model_prices")
+    conn.executemany("INSERT INTO model_prices (model, input_per_m, output_per_m) VALUES (?, ?, ?)",
+                     [(m, p[0], p[1]) for m, p in {**config.MODEL_PRICES, "default": config.DEFAULT_PRICE}.items()])
+    conn.executescript(VIEWS)
+    conn.execute("INSERT INTO app_settings (key, value) VALUES ('views_signature', ?) "
+                 "ON CONFLICT(key) DO UPDATE SET value=excluded.value", (sig,))
 
 
 def now_utc():

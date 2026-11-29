@@ -233,6 +233,8 @@ def run_performance(mock=False, save=True):
     out = {"portfolio": port, "equity": equity, "firm": firm, "spy": spy, "scores": scores,
            "scorecard": card, "slippage": slip, "curve": curve}
     if save:
+        save_idea_scores(scores)
+        refresh_tickers({i["ticker"] for i in ideas}, mock)
         out_dir = config.BASE_DIR / "reports"
         out_dir.mkdir(exist_ok=True)
         stamp = db.now_utc()[:10]
@@ -245,6 +247,83 @@ def run_performance(mock=False, save=True):
                               default=str))
         out["saved"] = [f"reports/idea_scores_{stamp}.csv", "reports/equity_curve.csv"]
     return out
+
+
+def save_idea_scores(scores):
+    """Store the latest scoring of each idea (so returns can be analysed in SQL: Ask your data, Power BI)."""
+    if scores is None or scores.empty:
+        return 0
+    conn = db.connect()
+    now = db.now_utc()
+    rows = []
+    for r in scores.to_dict("records"):
+        ret = r.get("ret_%")
+        if ret is None or ret != ret:   # not scored yet (NaN)
+            continue
+        rows.append((int(r["id"]), now, int(r.get("days_held") or 0), float(ret), float(r["spy_%"]),
+                     float(r["alpha_%"]), int(bool(r["beat_spy"]))))
+    conn.executemany("INSERT INTO idea_scores (idea_id, scored_at, days_held, ret_pct, spy_pct, alpha_pct, beat_spy) "
+                     "VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(idea_id) DO UPDATE SET scored_at=excluded.scored_at, "
+                     "days_held=excluded.days_held, ret_pct=excluded.ret_pct, spy_pct=excluded.spy_pct, "
+                     "alpha_pct=excluded.alpha_pct, beat_spy=excluded.beat_spy", rows)
+    conn.commit()
+    return len(rows)
+
+
+def refresh_tickers(tickers=None, mock=False, max_age_days=7):
+    """Fill the tickers table (name, sector, industry) from company profiles. Mock mode only adds missing tickers
+    and never overwrites real data. Returns the number of tickers updated."""
+    import company_data
+    from datetime import datetime, timedelta, timezone
+
+    conn = db.connect()
+    if tickers is None:
+        tickers = {r[0] for r in conn.execute("SELECT DISTINCT ticker FROM ideas")} | set(config.watchlist())
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=max_age_days)).isoformat(timespec="seconds")
+    have = {r["ticker"]: r["updated_at"] for r in conn.execute("SELECT ticker, updated_at FROM tickers")}
+    todo = [t for t in sorted(tickers) if t not in have or (not mock and (have[t] or "") < cutoff)]
+    n = 0
+    for t in todo:
+        try:
+            p = company_data.get_profile(t, mock)
+        except Exception:
+            p = None
+        if not p:
+            continue
+        conn.execute("INSERT INTO tickers (ticker, name, sector, industry, updated_at) VALUES (?, ?, ?, ?, ?) "
+                     "ON CONFLICT(ticker) DO UPDATE SET name=excluded.name, sector=excluded.sector, "
+                     "industry=excluded.industry, updated_at=excluded.updated_at",
+                     (t, p.get("name"), p.get("sector"), p.get("industry"), db.now_utc()))
+        n += 1
+    conn.commit()
+    return n
+
+
+def ask_data(question, mock=False):
+    """'Ask your data': plain-English question -> read-only SQL over firm.db -> {sql, rows, chart, explanation}."""
+    from analytics import ask
+
+    if not mock and not config.ANTHROPIC_API_KEY:
+        raise MissingKeys("Missing in .env: ANTHROPIC_API_KEY. Needed for 'Ask your data' (or use mock mode).")
+    r = ask.ask(question, mock=mock)
+    u = r["usage"] or {}
+    # logged like every agent run, so its cost shows in AI spend (v_ai_costs, agent = 'ask')
+    db.log_run(db.connect(), "ask", None if mock else u.get("model"), mock, u,
+               json.dumps({"question": question, "sql": r["sql"], "answerable": r["answerable"], "error": r["error"],
+                           "rows": len(r["rows"]), "repaired": r.get("repaired"), "usage": u}, default=str))
+    return r
+
+
+def save_ask_feedback(question, sql, rating):
+    conn = db.connect()
+    conn.execute("INSERT INTO ask_feedback (created_at, question, sql, rating) VALUES (?, ?, ?, ?)",
+                 (db.now_utc(), question, sql, 1 if rating > 0 else -1))
+    conn.commit()
+
+
+def ask_feedback_summary():
+    row = db.connect().execute("SELECT COUNT(*), SUM(rating = 1) FROM ask_feedback").fetchone()
+    return {"answers_rated": row[0] or 0, "thumbs_up": row[1] or 0}
 
 
 def ideas_log(mock=False, limit=500):

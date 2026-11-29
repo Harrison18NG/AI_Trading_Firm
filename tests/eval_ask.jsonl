@@ -1,0 +1,25 @@
+{"id": 1, "question": "How many ideas has the firm had in total?", "sql": "SELECT COUNT(*) FROM v_ideas", "match": "scalar"}
+{"id": 2, "question": "How many ideas are waiting for my approval?", "sql": "SELECT COUNT(*) FROM v_ideas WHERE status = 'pending_approval'", "match": "scalar"}
+{"id": 3, "question": "How many ideas did the Risk agent reject?", "sql": "SELECT COUNT(*) FROM v_ideas WHERE status = 'rejected_by_risk'", "match": "scalar"}
+{"id": 4, "question": "How many ideas came from each agent?", "sql": "SELECT source, COUNT(*) FROM v_ideas GROUP BY source", "match": "set"}
+{"id": 5, "question": "Which ticker has had the most ideas?", "sql": "SELECT ticker FROM v_ideas GROUP BY ticker ORDER BY COUNT(*) DESC, ticker LIMIT 1", "match": "top"}
+{"id": 6, "question": "How many trades have been executed?", "sql": "SELECT COUNT(*) FROM v_trades", "match": "scalar"}
+{"id": 7, "question": "What is the total dollar value of all executed trades?", "sql": "SELECT ROUND(SUM(fill_value), 2) FROM v_trades", "match": "scalar"}
+{"id": 8, "question": "Show the average slippage by ticker.", "sql": "SELECT ticker, AVG(slippage_pct) FROM v_trades WHERE slippage_pct IS NOT NULL GROUP BY ticker", "match": "set"}
+{"id": 9, "question": "Which sector made the most money?", "sql": "SELECT sector FROM v_trades WHERE est_pnl_usd IS NOT NULL GROUP BY sector ORDER BY SUM(est_pnl_usd) DESC LIMIT 1", "match": "top"}
+{"id": 10, "question": "How much has the firm spent on AI in total?", "sql": "SELECT ROUND(SUM(cost_usd), 4) FROM v_ai_costs", "match": "scalar"}
+{"id": 11, "question": "Show AI spend by agent.", "sql": "SELECT agent, SUM(cost_usd) FROM v_ai_costs GROUP BY agent", "match": "set"}
+{"id": 12, "question": "Which agent's ideas have the best hit rate against SPY?", "sql": "SELECT source FROM v_idea_results GROUP BY source ORDER BY AVG(beat_spy) DESC, source LIMIT 1", "match": "top"}
+{"id": 13, "question": "What is my approval rate, as a percentage of the ideas I decided on?", "sql": "SELECT ROUND(100.0 * SUM(my_decision = 'approved') / COUNT(*), 2) FROM v_decisions", "match": "scalar"}
+{"id": 14, "question": "How many ideas did I approve and how many did I reject?", "sql": "SELECT my_decision, COUNT(*) FROM v_decisions GROUP BY my_decision", "match": "set"}
+{"id": 15, "question": "Do my rejections beat the AI's ideas? Compare their average alpha.", "sql": "SELECT (SELECT AVG(alpha_pct) FROM v_ideas WHERE my_decision = 'rejected' AND alpha_pct IS NOT NULL), (SELECT AVG(alpha_pct) FROM v_ideas WHERE origin = 'ai' AND alpha_pct IS NOT NULL)", "match": "contains"}
+{"id": 16, "question": "Is the average return of my own ideas higher than the AI's ideas?", "sql": "SELECT (SELECT AVG(ret_pct) FROM v_idea_results WHERE origin = 'you'), (SELECT AVG(ret_pct) FROM v_idea_results WHERE origin = 'ai')", "match": "contains"}
+{"id": 17, "question": "What is the average alpha for each conviction level?", "sql": "SELECT conviction, AVG(alpha_pct) FROM v_idea_results GROUP BY conviction", "match": "set"}
+{"id": 18, "question": "How many trades were executed in each month?", "sql": "SELECT filled_month, COUNT(*) FROM v_trades GROUP BY filled_month", "match": "set"}
+{"id": 19, "question": "Which ticker did I approve most often?", "sql": "SELECT ticker FROM v_decisions WHERE my_decision = 'approved' GROUP BY ticker ORDER BY COUNT(*) DESC, ticker LIMIT 1", "match": "top"}
+{"id": 20, "question": "How many input and output tokens has the research agent used?", "sql": "SELECT SUM(input_tokens), SUM(output_tokens) FROM v_ai_costs WHERE agent = 'research'", "match": "contains"}
+{"id": 21, "question": "What is the average holding period in days of executed trades?", "sql": "SELECT AVG(days_held) FROM v_trades WHERE days_held IS NOT NULL", "match": "scalar"}
+{"id": 22, "question": "Which executed trade lost the most money?", "sql": "SELECT ticker, est_pnl_usd FROM v_trades WHERE est_pnl_usd IS NOT NULL ORDER BY est_pnl_usd ASC LIMIT 1", "match": "top"}
+{"id": 23, "question": "How many ideas had the highest conviction, 5?", "sql": "SELECT COUNT(*) FROM v_ideas WHERE conviction = 5", "match": "scalar"}
+{"id": 24, "question": "How many stop-loss sells has the Risk agent created?", "sql": "SELECT COUNT(*) FROM v_ideas WHERE source = 'stop_loss'", "match": "scalar"}
+{"id": 25, "question": "Which ideas did I reject because they were too volatile?", "sql": "SELECT idea_id FROM v_decisions WHERE my_decision = 'rejected' AND decision_note LIKE '%volatile%'", "match": "set"}

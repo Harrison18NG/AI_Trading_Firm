@@ -15,7 +15,7 @@ mock mode). The terminal commands below still work and run exactly the same code
 ## The control room
 
 **Navigation** is along the top: **Desk** (Morning brief · Market pulse · Watchlist · Workspace · Approvals),
-**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log), **Learn** (Learn · Glossary · Ask the
+**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log · Ask your data), **Learn** (Learn · Glossary · Ask the
 tutor · Missions), **Setup** (Settings).
 
 **The header** sits on every page:
@@ -68,6 +68,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
 | Market Pulse (regime, sectors, macro, breadth) | ✅ built, feeds Research |
 | Bull vs Bear debate (debaters + judge, code fact check) | ✅ built |
 | Learning space (36 lessons, quizzes, glossary, tutor, missions, Beginner mode) | ✅ built |
+| Ask your data (plain English -> read-only SQL, chart, table) | ✅ built, eval 25/25 |
 
 ## Setup (Windows + PyCharm)
 
@@ -94,6 +95,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
    python main.py performance  # firm vs SPY + scorecard; saves CSVs in reports/ for Power BI
    python main.py research-pack NVDA  # peers, earnings, technicals, ownership (free, no AI)
    python main.py debate NVDA  # Bull vs Bear debate + judge (~US$0.05; --rounds 2 for a second round)
+   python main.py ask "Which sector made the most money?"  # Ask your data (~US$0.0002 per question)
    python main.py ideas      # see the log
    python main.py rules      # see the current risk rules
    ```
@@ -360,6 +362,36 @@ ideas are tagged *from Debate* on Approvals, and the scorecard has separate rows
 Sonnet), both set in `.env`. Prices for the cost estimates are in `config.MODEL_PRICES`. Every call has a
 `max_tokens` cap, and the per-step tokens and cost are shown under each debate. One round costs about **US$0.05**,
 almost all of it the judge. A second round adds about half a cent.
+
+## Ask your data (questions about the firm's own history)
+
+**Records › Ask your data**, or `python main.py ask "Do my rejections beat the AI's ideas?"` (add `--mock` to test
+for free). Ask in plain English about the firm's ideas, your decisions, trades, slippage, returns vs SPY and AI
+spend. You get a one-sentence answer, a chart, the table, and the exact SQL (**Show SQL**, with a copy button), so
+you can check it. **Download CSV** or **Open in Power BI** (CSV + a 4-step how-to) take the result further. The
+page keeps your last 20 questions for the session, and 👍/👎 on each answer is saved (`ask_feedback` table) so
+accuracy can be tracked over time. Market questions ("What is NVDA's P/E?") are out of scope: it points you to the
+Workspace instead.
+
+How it works:
+- **Semantic layer**: plain SQL views in `db.py` (`v_ideas`, `v_trades`, `v_decisions`, `v_idea_results`,
+  `v_ai_costs`) give the model friendly columns (sector, origin you/rule/ai, my_decision, alpha_pct, cost_usd...).
+  `analytics/schema.md` describes them with a glossary, date idioms and 18 worked examples. Performance now saves
+  each idea's score to `idea_scores`, and ticker sectors live in `tickers` (**Refresh sectors** on the page).
+- **Engine** (`analytics/ask.py`): one Haiku call (`ASK_MODEL` in `.env`) returns JSON with the SQL, a chart
+  suggestion and the explanation. If the SQL fails, the error goes back once for a self-repair.
+- **Safety, all in code**: only a single `SELECT`/`WITH` is accepted; PRAGMA, ATTACH, writes and DDL are rejected;
+  the connection is opened read-only (`mode=ro`) with an SQLite authorizer that only allows reads; `LIMIT 1000` is
+  added if missing; queries stop after 5 seconds. Mock and paper data are kept apart automatically.
+- **Cost**: about **US$0.0002 per question** (the schema prompt is cached). Each question is logged as an `ask` run,
+  so it shows in AI spend.
+
+**Evaluation**: `tests/eval_ask.jsonl` has 25 questions, each with a hand-written SQL answer, run against a seeded
+test database (`tools/seed_ask_db.py`). `python tools/eval_ask.py` runs them against the real model and saves
+`reports/ask_eval_<date>.md`. With `--mock` it checks the harness only, free.
+Latest run (2026-11-29, claude-haiku-5-5): **25/25 = 100%**, avg **US$0.00019** and **2.3 s** per question.
+The questions were written alongside the schema notes, so expect real-world accuracy to be lower; your 👍/👎 are the
+real test.
 
 ## Morning automation (Windows Task Scheduler)
 

@@ -264,6 +264,33 @@ def peer_metric_chart(rows, key, label, ticker, median=None, suffix="", height=H
     return fig
 
 
+def ask_chart(df, spec, height=HEIGHT["md"]):
+    """Chart for an 'Ask your data' answer: one series, one y-scale. Bars are coloured by sign (up/down) when the
+    measure has negative values (P&L, alpha), otherwise the accent colour. Returns None for 'table'."""
+    t, x, y = spec.get("type"), spec.get("x"), spec.get("y")
+    if t not in ("bar", "line") or x not in df or y not in df:
+        return None
+    p = _c()
+    d = df[[x, y]].dropna()
+    xs = d[x].astype(str) if t == "bar" else d[x]
+    if t == "bar":
+        neg = (d[y] < 0).any()
+        colors = [(p["up"] if v >= 0 else p["down"]) if neg else p["accent"] for v in d[y]]
+        fig = go.Figure(go.Bar(x=xs, y=d[y], name=y, marker_color=colors, marker_line_width=0,
+                               hovertemplate=f"%{{x}}: %{{y:,.4~f}}<extra>{y}</extra>"))
+        fig.update_layout(bargap=0.3, hovermode="closest")
+        fig.update_xaxes(type="category", showspikes=False)
+    else:
+        fig = go.Figure(go.Scatter(x=xs, y=d[y], name=y, mode="lines+markers", line=dict(color=p["accent"], width=2),
+                                   hovertemplate="%{y:,.4~f}"))
+    _style(fig, height)
+    fig.update_yaxes(tickformat=",.4~f", title_text=y)
+    fig.update_xaxes(title_text=x)
+    if t == "bar" and (d[y] < 0).any():
+        fig.add_hline(y=0, line=dict(color=p["muted"], width=1))
+    return fig
+
+
 def financials_chart(fin, height=HEIGHT["sm"]):
     """Revenue and net income per fiscal year (same $ scale, grouped bars)."""
     p = _c()

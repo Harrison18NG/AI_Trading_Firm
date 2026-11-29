@@ -29,6 +29,10 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 - `agents/`: `research.py`, `risk.py` (rules from `risk_rules.json`), `execution.py`, `performance.py`, `reporting.py`, `analyst.py`,
   `debate.py` (Bull vs Bear + judge; reuses `analyst.gather`/`fact_sheet`; code fact check; runs logged as agent='debate',
   proposals get ideas.source='debate'). Model prices for cost estimates: `config.MODEL_PRICES`.
+- `analytics/`: "Ask your data" text-to-SQL. Views `v_ideas/v_trades/v_decisions/v_idea_results/v_ai_costs` live in
+  `db.py` (rebuilt when `VIEWS_VERSION` or prices change); `schema.md` is the prompt's data dictionary; `ask.py` checks
+  SQL in code (single SELECT/WITH, read-only `mode=ro` + authorizer, LIMIT 1000, 5 s timeout) and never writes.
+  Eval: `tests/eval_ask.jsonl` + `tools/eval_ask.py` (seeded DB). Bump `VIEWS_VERSION` when changing a view.
 - `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
 - `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
   components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
@@ -39,7 +43,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 

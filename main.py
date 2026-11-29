@@ -10,6 +10,7 @@
     python main.py analyze NVDA      # Analyst deep dive on one ticker (FinRobot-style)
     python main.py research-pack NVDA  # peers, earnings, technicals, ownership summaries (no AI)
     python main.py debate NVDA       # Bull vs Bear debate + judge (add --rounds 2 for a second rebuttal round)
+    python main.py ask "question"    # Ask your data: plain-English question -> read-only SQL, table
     python main.py report            # Reporting agent: daily report (--weekly for weekly)
     python main.py daily             # the morning routine: sync, research, risk, report
     python main.py watchlist         # show it; add/remove with: watchlist add AMD / watchlist remove TSLA
@@ -272,6 +273,29 @@ def cmd_debate(mock, ticker=None, rounds=None):
     print(f"\nSaved as run #{r['run_id']}. Send the proposal from the Workspace > AI Research tab.")
 
 
+def cmd_ask(mock, question=None):
+    if not question:
+        sys.exit('Ask a question, e.g. python main.py ask "Which agent had the best hit rate in the last 30 days?"')
+    r = svc.ask_data(question, mock)
+    if r["error"] and r["rows"].empty:
+        print(f"!! {r['error']}")
+    if not r["answerable"]:
+        print(r["explanation"])
+        return
+    print(f"{r['explanation']}{' (MOCK: no AI was called)' if mock else ''}\n")
+    print("SQL:\n" + "\n".join("  " + ln for ln in r["sql"].splitlines()) + "\n")
+    if r["rows"].empty:
+        print("(no rows)")
+    else:
+        print(r["rows"].head(50).to_string(index=False))
+        if len(r["rows"]) > 50:
+            print(f"... {len(r['rows'])} rows in total")
+    u = r["usage"] or {}
+    if u.get("cost"):
+        print(f"\nCost ~US${u['cost']:.5f} · {u.get('calls', 1)} AI call(s) · {r['latency_s']}s"
+              + (" · self-repaired" if r.get("repaired") else ""))
+
+
 def cmd_research_pack(mock, ticker=None):
     if not ticker:
         sys.exit("Which ticker? e.g. python main.py research-pack NVDA")
@@ -331,7 +355,7 @@ COMMANDS = {
     "research": cmd_research, "risk": cmd_risk, "approve": cmd_approve, "execute": cmd_execute,
     "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
-    "research-pack": cmd_research_pack, "debate": cmd_debate,
+    "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask,
 }
 
 if __name__ == "__main__":
@@ -352,6 +376,8 @@ if __name__ == "__main__":
             cmd_research_pack(args.mock, args.ticker)
         elif args.command == "debate":
             cmd_debate(args.mock, args.ticker, args.rounds)
+        elif args.command == "ask":
+            cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
         else:

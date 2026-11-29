@@ -23,6 +23,7 @@ REPORT_MODEL = os.getenv("REPORT_MODEL", "claude-haiku-5-5")       # Reporting (
 DEBATE_MODEL = os.getenv("DEBATE_MODEL", "claude-haiku-5-5")       # Bull and Bear debaters
 JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5")        # Portfolio Manager judge
 DEBATE_ROUNDS = int(os.getenv("DEBATE_ROUNDS", "1"))               # rebuttal rounds, 1 or 2
+ASK_MODEL = os.getenv("ASK_MODEL", "claude-haiku-5-5")             # 'Ask your data' (text-to-SQL)
 
 # US$ per million tokens (input, output). Used for cost estimates only; check current prices in the console.
 MODEL_PRICES = {

@@ -13,6 +13,7 @@ import streamlit as st
 import config
 import learn
 from ui import brief, common, header, market_pulse, pages, workspace
+from ui import ask as ask_ui
 from ui import learn as learn_ui
 from ui import theme as T
 
@@ -38,6 +39,7 @@ nav = {
     "Records": [
         st.Page(pages.reports, title="Reports", icon=":material/description:", url_path="reports"),
         st.Page(pages.ideas_log, title="Ideas log", icon=":material/list_alt:", url_path="ideas"),
+        st.Page(ask_ui.page, title="Ask your data", icon=":material/query_stats:", url_path="ask"),
     ],
     "Learn": [
         st.Page(learn_ui.hub, title="Learn", icon=":material/school:", url_path="learn"),
