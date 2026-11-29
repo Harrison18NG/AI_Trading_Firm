@@ -32,6 +32,21 @@ MODEL_PRICES = {
 DEFAULT_PRICE = (2.00, 10.00)   # unknown model: assume the dearer price
 
 
+def plain_call_options(model):
+    """Request options for short plain-English writing (explanations, tutor answers, summaries).
+    Claude Haiku 5.5 thinks by default (hidden), which can use the whole max_tokens budget before any text
+    is written; for these simple tasks we switch thinking off and use low effort. Other models differ:
+    Sonnet 5.5 rejects 'disabled' (use 'between_tools'), Opus 5.5 can't disable thinking (low effort only)."""
+    m = model or ""
+    if "haiku-5-5" in m:
+        return {"thinking": {"type": "disabled"}, "output_config": {"effort": "low"}}
+    if "sonnet-5-5" in m:
+        return {"thinking": {"type": "between_tools"}, "output_config": {"effort": "low"}}
+    if "opus-5-5" in m or "fable" in m or "mythos" in m:
+        return {"output_config": {"effort": "low"}}
+    return {}
+
+
 def estimate_cost(model, input_tokens, output_tokens):
     pin, pout = MODEL_PRICES.get(model or "", DEFAULT_PRICE)
     return ((input_tokens or 0) * pin + (output_tokens or 0) * pout) / 1e6

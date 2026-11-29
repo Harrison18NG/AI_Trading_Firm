@@ -49,12 +49,31 @@ PROFILE_FIELDS = {
 }
 
 
+MOCK_SECTORS = {   # realistic sectors for common tickers in mock mode (so sector-based features can be tested)
+    "AAPL": ("Technology", "Consumer Electronics"), "MSFT": ("Technology", "Software - Infrastructure"),
+    "NVDA": ("Technology", "Semiconductors"), "AMD": ("Technology", "Semiconductors"),
+    "AVGO": ("Technology", "Semiconductors"), "GOOGL": ("Communication Services", "Internet Content & Information"),
+    "META": ("Communication Services", "Internet Content & Information"), "AMZN": ("Consumer Cyclical", "Internet Retail"),
+    "TSLA": ("Consumer Cyclical", "Auto Manufacturers"), "JPM": ("Financial Services", "Banks - Diversified"),
+    "XOM": ("Energy", "Oil & Gas Integrated"), "UNH": ("Healthcare", "Healthcare Plans"),
+    "COST": ("Consumer Defensive", "Discount Stores"), "WMT": ("Consumer Defensive", "Discount Stores"),
+}
+_MOCK_SECTOR_LIST = [("Technology", "Software - Application"), ("Healthcare", "Drug Manufacturers"),
+                     ("Financial Services", "Banks - Regional"), ("Energy", "Oil & Gas E&P"),
+                     ("Industrials", "Specialty Industrial Machinery"), ("Consumer Defensive", "Packaged Foods"),
+                     ("Utilities", "Utilities - Regulated Electric")]
+
+
 def get_profile(ticker, mock=False):
     ticker = ticker.upper()
     if mock:
         rng = random.Random(ticker)
-        return {"ticker": ticker, "name": f"{ticker} Holdings Inc. (MOCK)", "sector": "Technology",
-                "industry": "Software - Infrastructure", "exchange": "NASDAQ", "website": "https://example.com",
+        if ticker in ("SPY", "QQQ", "IWM", "DIA") or (ticker.startswith("XL") and len(ticker) <= 4):
+            sector, industry = None, None   # funds have no sector
+        else:
+            sector, industry = MOCK_SECTORS.get(ticker) or _MOCK_SECTOR_LIST[sum(map(ord, ticker)) % len(_MOCK_SECTOR_LIST)]
+        return {"ticker": ticker, "name": f"{ticker} Holdings Inc. (MOCK)", "sector": sector,
+                "industry": industry, "exchange": "NASDAQ", "website": "https://example.com",
                 "employees": rng.randint(5_000, 200_000), "country": "United States", "currency": "USD",
                 "quote_type": "EQUITY",
                 "summary": f"{ticker} is a mock company used to test the app. It designs, builds and sells "

@@ -31,6 +31,36 @@ CREATE TABLE IF NOT EXISTS ideas (
     status      TEXT NOT NULL DEFAULT 'pending_risk'
         -- pending_risk -> rejected_by_risk | pending_approval -> rejected | approved -> submitted -> executed | failed
 );
+
+-- Learning space (learn.py)
+CREATE TABLE IF NOT EXISTS app_settings (
+    key   TEXT PRIMARY KEY,
+    value TEXT
+);
+
+CREATE TABLE IF NOT EXISTS lesson_progress (
+    lesson_id    TEXT PRIMARY KEY,
+    opened_at    TEXT,
+    last_seen_at TEXT,
+    completed_at TEXT
+);
+
+CREATE TABLE IF NOT EXISTS quiz_attempts (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    lesson_id  TEXT NOT NULL,
+    taken_at   TEXT NOT NULL,
+    score      INTEGER NOT NULL,
+    total      INTEGER NOT NULL,
+    answers    TEXT                     -- JSON list of chosen option indexes
+);
+
+-- Your written take on an Analyst note or debate ("do you agree?")
+CREATE TABLE IF NOT EXISTS note_comments (
+    id         INTEGER PRIMARY KEY AUTOINCREMENT,
+    run_id     INTEGER NOT NULL REFERENCES runs(id),
+    created_at TEXT NOT NULL,
+    comment    TEXT NOT NULL
+);
 """
 
 # Columns added after the first version. connect() adds any that are missing,

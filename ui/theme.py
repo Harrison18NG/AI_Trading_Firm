@@ -176,6 +176,23 @@ h4, h5 { font-size: 0.92rem !important; font-weight: 600 !important; }
 .attn:last-child { border-bottom: none; }
 .attn .ic { font-family: var(--mono); font-weight: 700; width: 14px; text-align: center; }
 .mover { display: flex; justify-content: space-between; font-family: var(--mono); font-size: 0.86rem; padding: 3px 0; }
+/* learning space */
+.hint { display: inline-block; margin-left: 5px; color: var(--muted); cursor: help; font-size: 0.82em; text-transform: none;
+        letter-spacing: 0; font-family: Inter, system-ui, sans-serif; }
+.hint:hover { color: var(--accent); }
+.intro { background: var(--panel); border: 1px dashed var(--border); border-radius: var(--r-md); padding: 7px 12px;
+         font-size: 0.86rem; color: var(--text); }
+.intro b { color: var(--accent); font-weight: 600; margin-right: 4px; }
+.lesson-body blockquote, [data-testid="stMarkdownContainer"] blockquote { border-left: 4px solid var(--accent);
+         background: var(--panel); border-radius: 0 var(--r-md) var(--r-md) 0; padding: 8px 14px; margin: 8px 0; }
+.lesson-row { display: grid; grid-template-columns: 24px 1fr auto; gap: 10px; align-items: center; padding: 6px 0;
+              border-bottom: 1px dashed var(--border); font-size: 0.9rem; }
+.lesson-row .st { font-family: var(--mono); text-align: center; }
+.lesson-row .st.done { color: var(--up); } .lesson-row .st.locked { color: var(--muted); }
+.lesson-row .meta { color: var(--muted); font-size: 0.78rem; font-family: var(--mono); white-space: nowrap; }
+.badge-card { text-align: center; padding: 10px; }
+.badge-card .ic { font-size: 1.4rem; }
+.quiz-right { color: var(--up); font-weight: 600; } .quiz-wrong { color: var(--down); font-weight: 600; }
 </style>
 """
 
@@ -271,8 +288,9 @@ def perth_time(ts=None, fmt="%H:%M"):
 
 
 # ---- components --------------------------------------------------------------------------
-def pill(text, kind=""):
-    return f'<span class="pill {kind}">{esc(text)}</span>'
+def pill(text, kind="", title=None):
+    tip = f' title="{attr(title)}"' if title else ""
+    return f'<span class="pill {kind}"{tip}>{esc(text)}</span>'
 
 
 chip = pill
@@ -283,12 +301,25 @@ def delta_html(x, digits=2, suffix="%", neutral=False):
     return f'<span class="num {cls}">{esc(fmt_delta(x, digits, suffix))}</span>'
 
 
-def card(title, body_html):
-    st.markdown(section_html(title, body_html), unsafe_allow_html=True)
+def attr(text):
+    """Text safe for an HTML attribute inside st.markdown: escaped, and line breaks encoded (a literal blank
+    line would end the HTML block and spill the tooltip onto the page)."""
+    return esc(text).replace("\r", "").replace("\n", "&#10;")
 
 
-def section_html(title, body_html):
-    head = f'<div class="card-title">{esc(title)}</div>' if title else ""
+def hint(text):
+    """A small ⓘ with a hover tooltip (glossary definition). '' when there is no text."""
+    if not text:
+        return ""
+    return f'<span class="hint" title="{attr(text)}" aria-label="{attr(text)}">ⓘ</span>'
+
+
+def card(title, body_html, help=None):
+    st.markdown(section_html(title, body_html, help), unsafe_allow_html=True)
+
+
+def section_html(title, body_html, help=None):
+    head = f'<div class="card-title">{esc(title)}{hint(help)}</div>' if title else ""
     return f'<div class="card">{head}{body_html}</div>'
 
 
@@ -296,19 +327,23 @@ section_card = card
 
 
 def stat_grid(pairs, cols=2):
-    cells = "".join(f'<div class="stat"><span>{esc(k)}</span><span>{esc(v)}</span></div>' for k, v in pairs)
+    """pairs: (label, value) or (label, value, tooltip)."""
+    cells = "".join(f'<div class="stat"><span>{esc(p[0])}{hint(p[2] if len(p) > 2 else None)}</span>'
+                    f'<span>{esc(p[1])}</span></div>' for p in pairs)
     return f'<div class="stat-grid" style="grid-template-columns: repeat({cols}, minmax(0, 1fr))">{cells}</div>'
 
 
-def kpi_html(label, value, delta=None, delta_text=None, spark=None, sub=None, neutral=False, spark_color=None):
-    """A KPI tile: label, big mono value, optional ▲/▼ delta (number or preformatted text), sparkline, sub-line."""
+def kpi_html(label, value, delta=None, delta_text=None, spark=None, sub=None, neutral=False, spark_color=None,
+             help=None):
+    """A KPI tile: label, big mono value, optional ▲/▼ delta (number or preformatted text), sparkline, sub-line,
+    optional ⓘ tooltip (help)."""
     d = ""
     if delta is not None or delta_text:
         cls = "" if neutral else tone(delta)
         d = f'<div class="kpi-delta {cls}">{esc(delta_text or fmt_delta(delta))}</div>'
     s = sparkline(spark, spark_color or (ACCENT if neutral else UP if (spark and spark[-1] >= spark[0]) else DOWN),
                   height=26) if spark else ""
-    return (f'<div class="kpi"><div class="kpi-label">{esc(label)}</div><div class="kpi-value">{esc(value)}</div>'
+    return (f'<div class="kpi"><div class="kpi-label">{esc(label)}{hint(help)}</div><div class="kpi-value">{esc(value)}</div>'
             f'{d}{f"<div class=kpi-sub>{esc(sub)}</div>" if sub else ""}{s}</div>')
 
 

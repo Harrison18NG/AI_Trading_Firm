@@ -24,7 +24,7 @@ def _regime_row(mock):
             r = pulse["regime"]
             tone = T.REGIME_TONE.get(r["label"], "")
             st.markdown(f'<div class="regime {tone}" style="margin-bottom:12px"><div class="card-title">Market regime'
-                        f'</div><div class="regime-label">{T.esc(r["label"])}</div><div style="margin-top:4px">'
+                        f'{T.hint(common.term_help("market_regime"))}</div><div class="regime-label">{T.esc(r["label"])}</div><div style="margin-top:4px">'
                         f'{T.esc(r["summary"])}</div><div class="regime-sub">score {r["score"]:+d} · '
                         f'{r["n_scored"]}/{r["n_signals"]} signals · prices as of {T.esc(pulse.get("as_of") or "n/a")}'
                         f'</div></div>', unsafe_allow_html=True)
@@ -35,6 +35,7 @@ def _regime_row(mock):
         with col:
             if m.get("ok"):
                 T.kpi_card(f"{mp.INDICES[t]} · {t}", T.fmt_price(m["last"]), delta=m.get("chg_1d"),
+                           help=common.term_help({"SPY": "sp500", "QQQ": "nasdaq100", "IWM": "russell2000"}[t]),
                            sub=f"5D {T.fmt_pct(m.get('chg_5d'), 1)} · 1M {T.fmt_pct(m.get('chg_1m'), 1)}",
                            spark=m.get("spark"))
             else:
@@ -80,11 +81,14 @@ def _portfolio(port, mock):
     a, b = st.columns(2)
     with a:
         T.kpi_card("Equity", T.fmt_price(port.equity, 0), spark=spark, spark_color=T.ACCENT,
+                   help=common.term_help("equity_value"),
                    sub="last 60 trading days" if spark else None)
         T.kpi_card("Cash", T.fmt_pct(port.cash / port.equity * 100, 0, signed=False),
+                   help=common.term_help("cash_buffer"),
                    sub=f"{T.fmt_price(port.cash, 0)} · min {rules['min_cash_pct']}%")
     with b:
         T.kpi_card("Today's P&L", T.fmt_price(pnl, 0) if pnl is not None else T.DASH,
+                   help=common.term_help("todays_pnl"),
                    delta=pnl_pct, sub="vs previous close")
         T.kpi_card("Positions", f"{len(port.positions)} / {rules['max_open_positions']}",
                    sub=", ".join(list(port.positions)[:6]) or "no open positions")
@@ -149,6 +153,8 @@ def page():
     mock = common.is_mock()
     T.apply()
     port = common.quiet(common.portfolio, mock)
+    common.page_intro("Morning brief", "Your daily starting point: the market's mood, anything that needs your "
+                                       "decision, and how the paper portfolio is doing.", "m7-01-how-the-agents-work")
     T.page_header("Morning brief", "What needs you today, the market and the firm at a glance.",
                   updated=common.updated("pulse_prices", "portfolio", "overview"))
     _regime_row(mock)

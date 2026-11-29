@@ -351,6 +351,79 @@ def ai_spend(mock=False, month=None):
 
 
 # --------------------------------------------------------------------------
+# Learning space: "Explain this simply" and the AI tutor (Haiku; education only)
+# --------------------------------------------------------------------------
+def _explain_key(tile, facts):
+    import hashlib
+
+    return hashlib.sha256(json.dumps({"tile": tile, "facts": facts}, sort_keys=True, default=str)
+                          .encode()).hexdigest()[:24]
+
+
+def explain(tile, facts, terms=(), mock=False):
+    """Plain-English explanation of one tile. Cached by tile + data (same numbers -> no new AI call).
+    Returns {text, usage, cached}."""
+    import learn
+    from agents import explainer
+
+    key = _explain_key(tile, facts)
+    conn = db.connect()
+    row = conn.execute("SELECT raw_output FROM runs WHERE agent='explain' AND mock=? "
+                       "AND json_extract(raw_output, '$.key') = ? ORDER BY id DESC LIMIT 1", (int(mock), key)).fetchone()
+    if row:
+        raw = json.loads(row["raw_output"])
+        return {"text": raw["text"], "usage": raw.get("usage") or {}, "cached": True}
+    if not mock and not config.ANTHROPIC_API_KEY:
+        raise MissingKeys("Missing in .env: ANTHROPIC_API_KEY. Needed for 'Explain this'.")
+    glossary = learn.load_glossary()
+    entries = [glossary[t] for t in terms if t in glossary]
+    text, usage = explainer.explain(tile, facts, entries, mock)
+    good = bool(text) and usage.get("stop_reason") not in ("refusal", "max_tokens")
+    if not text:
+        text = "Sorry, no explanation came back this time. Please try again in a moment."
+    elif usage.get("stop_reason") == "max_tokens":
+        text += "\n\n_(Explanation cut short.)_"
+    # Always logged (so the cost counts), but only a complete answer is cached for reuse.
+    db.log_run(conn, "explain", None if mock else config.REPORT_MODEL, mock, usage,
+               json.dumps({"key": key if good else None, "tile": tile, "facts": facts, "terms": list(terms),
+                           "text": text, "usage": usage}, default=str))
+    return {"text": text, "usage": usage, "cached": False}
+
+
+_TUTOR = {}
+
+
+def _tutor_index():
+    """Built once per change to the lesson/glossary files (cheap: pure Python, no network)."""
+    import learn
+    from agents import tutor
+
+    files = sorted(learn.LESSONS_DIR.glob("*.md")) + [learn.LEARN_DIR / "glossary.json"]
+    sig = tuple((p.name, p.stat().st_mtime) for p in files if p.exists())
+    if _TUTOR.get("sig") != sig:
+        lessons = learn.load_lessons()
+        _TUTOR.update(sig=sig, index=tutor.Index(tutor.build_corpus(lessons, learn.load_glossary())),
+                      lessons=learn.lesson_map(lessons))
+    return _TUTOR["index"], _TUTOR["lessons"]
+
+
+def tutor_answer(question, history=None, page_context=None, mock=False):
+    """Grounded tutor answer. Returns {text, usage, sources, lesson_id}."""
+    from agents import tutor
+
+    if not (question or "").strip():
+        raise ValueError("Type a question first.")
+    if not mock and not config.ANTHROPIC_API_KEY:
+        raise MissingKeys("Missing in .env: ANTHROPIC_API_KEY. Needed for the tutor.")
+    index, lessons = _tutor_index()
+    out = tutor.answer(question.strip(), history or [], index, lessons, page_context, mock)
+    db.log_run(db.connect(), "tutor", None if mock else config.REPORT_MODEL, mock, out["usage"],
+               json.dumps({"question": question, "text": out["text"], "sources": out["sources"],
+                           "lesson_id": out["lesson_id"], "usage": out["usage"]}, default=str))
+    return out
+
+
+# --------------------------------------------------------------------------
 # Settings
 # --------------------------------------------------------------------------
 def save_rules(new_rules):

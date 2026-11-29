@@ -12,6 +12,7 @@ import streamlit as st
 import company_data as cd
 import config
 import market_data
+import learn
 import market_pulse as mp
 import research_data as rd
 import services as svc
@@ -108,6 +109,11 @@ def chart(ticker, rng, mock):
     return cd.get_chart(ticker, rng, mock)
 
 
+@st.cache_data(ttl=15, show_spinner=False)
+def quote(ticker, mock):
+    return cd.get_quote(ticker, mock)
+
+
 @st.cache_data(ttl=60, show_spinner=False)
 def market_clock(mock):
     return svc.market_clock(mock)
@@ -182,6 +188,100 @@ class COLS:
     @staticmethod
     def text(label=None, width=None, **kw):
         return st.column_config.TextColumn(label, width=width, **kw)
+
+
+# ---- Learning space helpers (glossary tooltips, Beginner mode, Explain this) ------------------
+@st.cache_data(ttl=60, show_spinner=False)
+def lessons():
+    return learn.load_lessons()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def glossary():
+    return learn.load_glossary()
+
+
+@st.cache_data(ttl=60, show_spinner=False)
+def missions():
+    return learn.load_missions()
+
+
+def beginner():
+    """Beginner mode: on by default for new users; saved in app_settings."""
+    if "beginner" not in st.session_state:
+        st.session_state["beginner"] = (learn.get_setting("beginner_mode", "1") or "1") == "1"
+    return bool(st.session_state["beginner"])
+
+
+def term(key):
+    return glossary().get(key)
+
+
+def term_help(key):
+    """Tooltip text for a glossary term (definition, why it matters, good or bad?). None if unknown."""
+    return learn.term_text(term(key))
+
+
+def term_label(label, key):
+    """In Beginner mode, add the plain-English meaning next to jargon: 'P/E (ttm)' -> 'P/E (ttm) · price vs profit'."""
+    g = term(key)
+    return f"{label} · {g['plain']}" if beginner() and g and g.get("plain") else label
+
+
+def help_pairs(pairs):
+    """[(label, value, key), ...] -> [(label shown, value, tooltip), ...] for theme.stat_grid."""
+    return [(term_label(k, key), v, term_help(key)) for k, v, key in pairs]
+
+
+def lesson_link(lesson_id, label=None, icon=":material/school:"):
+    if lesson_id and "Lesson" in PAGES:
+        title = next((x["title"] for x in lessons() if x["id"] == lesson_id), lesson_id)
+        st.page_link(PAGES["Lesson"], label=label or f"Lesson: {title}", icon=icon, query_params={"id": lesson_id})
+
+
+def page_intro(page, text, lesson_id=None):
+    """One line 'what am I looking at?' (Beginner mode), with a link to the matching lesson.
+    Also remembers the page so the tutor can use it as context."""
+    st.session_state["tutor_page"] = page
+    st.session_state["tutor_page_text"] = text
+    if not beginner():
+        return
+    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+        st.markdown(f'<div class="intro"><b>What am I looking at?</b> {theme.esc(text)}</div>', unsafe_allow_html=True)
+        lesson_link(lesson_id, label="Learn more")
+
+
+def show_advanced(key, what):
+    """True when advanced detail should show. In Beginner mode it hides behind a toggle."""
+    if not beginner():
+        return True
+    return st.toggle(f"Show advanced: {what}", key=f"adv_{key}", value=False,
+                     help="Beginner mode hides advanced detail. Switch Beginner mode off in the ⚙ menu to always show it.")
+
+
+def disclaimer():
+    st.caption(f":material/info: {learn.DISCLAIMER}")
+
+
+def explain_button(tile, facts, terms=(), key=None):
+    """'Explain this simply': sends only these facts + glossary entries to Haiku (cached by tile + data)."""
+    key = key or tile
+    facts = json.loads(json.dumps(facts, default=str))   # plain, stable data for caching
+    digest = svc._explain_key(tile, facts)
+    if st.button("Explain this simply", icon=":material/lightbulb:", key=f"explain_{key}", type="tertiary",
+                 help="A plain-English explanation of the numbers on this tile (AI, about US$0.0002)."):
+        with st.spinner("Explaining..."):
+            r = guard(svc.explain, tile, facts, list(terms), is_mock())
+        if r:
+            st.session_state[f"explained_{key}"] = (digest, r)
+    saved = st.session_state.get(f"explained_{key}")
+    if saved and saved[0] == digest:
+        r = saved[1]
+        with st.container(border=True):
+            st.markdown(r["text"])
+            u = r.get("usage") or {}
+            cost = "free (cached)" if r.get("cached") else (f"US${u['cost']:.4f}" if u.get("cost") else "free (mock)")
+            st.caption(f"{learn.DISCLAIMER} · cost {cost}")
 
 
 ROW_HEIGHT = 30   # compact table rows
@@ -260,6 +360,30 @@ def _proposal_block(n):
             st.caption(f"Rule applied: {p[k]}.")
 
 
+def _note_learning(n):
+    """'Explain this simply' and 'Your take' under an Analyst note or debate."""
+    p = n.get("proposal") or {}
+    v = n.get("verdict") or {}
+    explain_button(f"{n.get('mode', 'quick')} note on {n.get('ticker')}", {
+        "mode": n.get("mode"), "view": v.get("view"), "winner": v.get("winner"), "proposal": p.get("action"),
+        "conviction": p.get("conviction"), "thesis": p.get("thesis"), "evidence": p.get("evidence"),
+        "note_start": (n.get("note") or "")[:700]},
+        ["conviction", "fact_check", "valuation", "earnings_season"], key=f"note_{n['run_id']}")
+    with st.expander("Your take: do you agree? (practice mission)", icon=":material/edit_note:"):
+        for c in learn.note_comments(n["run_id"]):
+            st.caption(f"{c['created_at'][:16].replace('T', ' ')} UTC · {c['comment']}")
+        with st.form(f"take_{n['run_id']}", clear_on_submit=True, border=False):
+            txt = st.text_area("Your take", placeholder="e.g. I agree with the valuation point, but the bear case on "
+                               "debt worries me more than the note admits.", height=80, label_visibility="collapsed")
+            if st.form_submit_button("Save my take", icon=":material/save:"):
+                try:
+                    learn.save_note_comment(n["run_id"], txt)
+                    st.toast("Saved. Writing your own view is how you learn to judge AI output.")
+                    st.rerun()
+                except ValueError as e:
+                    st.warning(str(e))
+
+
 def show_note(n):
     """A quick note or a debate, whichever the run is."""
     if n.get("mode") == "debate":
@@ -268,6 +392,7 @@ def show_note(n):
     st.markdown(n["note"])
     st.divider()
     _proposal_block(n)
+    _note_learning(n)
     with st.expander("Step 1 · Fact sheet (the data the analyst saw)"):
         st.code(n["fact_sheet"], language=None)
     with st.expander("Step 2 · Interpretation"):
@@ -310,7 +435,8 @@ def _argument_card(a, color):
     missing = (f'<div class="muted" style="margin-top:4px">Not in the fact sheet: '
                f'{T.esc(", ".join(chk["unmatched"]))}</div>') if chk.get("unmatched") else ""
     return (f'<div class="arg" style="border-left-color:{color}">'
-            f'<div class="arg-head"><b>{T.esc(a["point"])}</b>{T.pill(label, kind) if label else ""}</div>'
+            f'<div class="arg-head"><b>{T.esc(a["point"])}</b>'
+            f'{T.pill(label, kind, title=term_help("fact_check")) if label else ""}</div>'
             f'<div class="arg-ev">{T.esc(a.get("evidence") or "(no evidence given)")}</div>'
             f'<div class="arg-str"><span>strength {a["strength"]}/5</span>'
             f'{T.meter([(a["strength"] / 5 * 100, color)])}</div>{missing}</div>')
@@ -353,7 +479,7 @@ def show_debate(n, compact=False):
         with col:
             if side in cases:
                 _case_column(cases[side])
-    if n.get("rebuttals"):
+    if n.get("rebuttals") and show_advanced(f"reb_{n.get('run_id')}", "rebuttals and concessions"):
         with st.expander("Rebuttals and concessions"):
             for i, rnd in enumerate(n["rebuttals"], 1):
                 st.markdown(f"**Round {i}**")
@@ -372,6 +498,8 @@ def show_debate(n, compact=False):
     st.markdown(n["note"])
     st.divider()
     _proposal_block(n)
+    if n.get("run_id"):
+        _note_learning(n)
     with st.expander("Fact sheet (the data both sides saw)"):
         st.code(n.get("fact_sheet", ""), language=None)
     with st.expander("Tokens and cost per step"):

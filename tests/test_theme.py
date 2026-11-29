@@ -53,6 +53,14 @@ def test_delta_never_colour_only():
     assert "▲" in T.delta_html(2.5) and "up" in T.delta_html(2.5)
 
 
+def test_tooltips_never_contain_raw_newlines():
+    """A blank line inside st.markdown HTML ends the block and spills the tooltip onto the page."""
+    tip = "Line one.\n\nWhy it matters: <b>x</b> & \"y\""
+    for html in (T.hint(tip), T.pill("P/E", title=tip), T.stat_grid([("P/E", "20", tip)]),
+                 T.kpi_html("Equity", "$1", help=tip)):
+        assert "\n" not in html and "&#10;&#10;" in html and "<b>" not in html
+
+
 def test_old_helpers_still_work():
     assert T.signed(1.5, 1) == "▲ +1.5%" and T.big(2.5e9) == "$2.5B" and T.pct(12.345) == "12.3%"
     assert T.money(1234) == "$1,234" and T.num(None) == "—"

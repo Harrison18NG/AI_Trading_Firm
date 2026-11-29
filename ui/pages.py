@@ -57,6 +57,8 @@ def show_desk_results(run_research, run_risk, mock):
 def today():
     """Watchlist page (was 'Today'): the full table, pipeline counts and the watchlist tools."""
     mock = common.is_mock()
+    common.page_intro("Watchlist", "The stocks the Research agent studies every run, with their recent moves. "
+                                   "Click a row to see everything about one stock.", "m3-03-moving-averages")
     actions = T.page_header("Watchlist", "Click a row to open it in the Workspace.",
                             updated=common.updated("overview"))
     with actions:
@@ -79,8 +81,10 @@ def today():
         "ticker": "Ticker", "last_close": "Last", "ret_1d_%": "1D %", "ret_5d_%": "5D %", "ret_20d_%": "20D %",
         "vol_20d_ann_%": "Vol (ann)", "vs_50d_ma_%": "vs 50D MA", "volume_vs_20d_avg": "Volume vs avg"})
     _click_to_open(df, "watch", column_config={
-        "Last": C.price(), "1D %": C.pct(), "5D %": C.pct(), "20D %": C.pct(), "vs 50D MA": C.pct(),
-        "Vol (ann)": C.pct_plain(), "Volume vs avg": C.ratio()})
+        "Last": C.price(), "1D %": C.pct(help=common.term_help("return_pct")), "5D %": C.pct(),
+        "20D %": C.pct(), "vs 50D MA": C.pct(help=common.term_help("moving_average")),
+        "Vol (ann)": C.pct_plain(help=common.term_help("volatility")),
+        "Volume vs avg": C.ratio(help=common.term_help("volume"))})
     st.caption(f"{len(config.watchlist())} tickers · daily closes as of {as_of} (IEX feed).")
 
 
@@ -99,8 +103,10 @@ def _ticket(r):
              ("Quantity", f'<span class="ticket-v">{r["qty"]:,}</span>' if r["qty"] else "—"),
              ("Ticker", f'<span class="ticket-v">{T.esc(r["ticker"])}</span>'),
              ("Price (planned)", f'<span class="ticket-v">{T.fmt_price(r["risk_price"])}</span>'),
-             ("Value", f'<span class="ticket-v">{T.fmt_price(value, 0)}</span>'),
-             ("Conviction", f'<span class="ticket-v">{r["conviction"]}/5</span>'),
+             ("Value" + T.hint(common.term_help("position_size")),
+              f'<span class="ticket-v">{T.fmt_price(value, 0)}</span>'),
+             ("Conviction" + T.hint(common.term_help("conviction")),
+              f'<span class="ticket-v">{r["conviction"]}/5</span>'),
              ("Source", T.chip(src_label, src_kind) if src_label else "—")]
     grid = "".join(f'<div><div class="ticket-k">{k}</div>{v}</div>' for k, v in cells)
     st.markdown(f'<div class="ticket {"buy" if side == "BUY" else "sell"}"><div class="ticket-k">Idea #{r["id"]} · '
@@ -110,6 +116,9 @@ def _ticket(r):
 
 def approvals():
     mock = common.is_mock()
+    common.page_intro("Approvals", "Every trade waits here for your decision. Read the thesis and the risk-desk note, "
+                                   "write why, then approve or reject. Nothing trades without you.",
+                      "m7-04-why-you-approve")
     T.page_header("Approvals", "You are the final check. Every trade needs your decision and, ideally, a note on why.")
     pending = svc.ideas_with_status("pending_approval", mock)
     if not pending:
@@ -176,6 +185,8 @@ def approvals():
 # --------------------------------------------------------------------------
 def portfolio():
     mock = common.is_mock()
+    common.page_intro("Portfolio", "What the paper account holds right now, how much is in cash, and how close each "
+                                   "position is to its stop-loss.", "m4-01-diversification")
     actions = T.page_header("Portfolio", "The paper account right now. Click a position to open it in the Workspace.",
                             updated=common.updated("portfolio"))
     if actions.button("Refresh", icon=":material/refresh:", key="port_refresh"):
@@ -189,17 +200,18 @@ def portfolio():
     pnl = port.equity - port.last_equity if port.last_equity else None
     c = st.columns(5)
     with c[0]:
-        T.kpi_card("Equity", T.fmt_price(port.equity, 0))
+        T.kpi_card("Equity", T.fmt_price(port.equity, 0), help=common.term_help("equity_value"))
     with c[1]:
-        T.kpi_card("Today's P&L", T.fmt_price(pnl, 0) if pnl is not None else T.DASH,
+        T.kpi_card("Today's P&L", help=common.term_help("todays_pnl"), value= T.fmt_price(pnl, 0) if pnl is not None else T.DASH,
                    delta=pnl / port.last_equity * 100 if pnl is not None and port.last_equity else None)
     with c[2]:
-        T.kpi_card("Cash", T.fmt_price(port.cash, 0),
+        T.kpi_card("Cash", T.fmt_price(port.cash, 0), help=common.term_help("cash_buffer"),
                    sub=f"{port.cash / port.equity * 100:.0f}% · min {rules['min_cash_pct']}%")
     with c[3]:
         T.kpi_card("Invested", T.fmt_price(invested, 0), sub=f"{invested / port.equity * 100:.0f}% of equity")
     with c[4]:
-        T.kpi_card("Positions", f"{len(port.positions)} / {rules['max_open_positions']}")
+        T.kpi_card("Positions", f"{len(port.positions)} / {rules['max_open_positions']}",
+                   help=common.term_help("diversification"))
     if not port.positions:
         T.empty_state("No open positions yet. Approved trades appear here once they fill.")
         return
@@ -211,7 +223,8 @@ def portfolio():
     _click_to_open(df, "positions", column_config={
         "Shares": C.num(digits=0), "Avg cost": C.price(), "Price": C.price(), "Today %": C.pct(), "Value": C.money(),
         "Weight %": st.column_config.ProgressColumn(format="%.1f%%", min_value=0, max_value=rules["max_position_pct"]),
-        "P&L %": C.pct(), "Room to stop %": C.pct_plain()})
+        "P&L %": C.pct(help=common.term_help("unrealized_pl")),
+        "Room to stop %": C.pct_plain(help=common.term_help("stop_loss"))})
     st.caption(f"Weight bar is scaled to your {rules['max_position_pct']}% position cap. 'Room to stop' is how far "
                f"a position can fall before the -{rules['stop_loss_pct']}% stop-loss asks you to sell.")
 
@@ -219,6 +232,8 @@ def portfolio():
 # --------------------------------------------------------------------------
 def performance():
     mock = common.is_mock()
+    common.page_intro("Performance", "How the firm has done against simply owning the S&P 500 (SPY), and which "
+                                     "decision-maker's ideas have worked.", "m7-03-judging-ai-output")
     actions = T.page_header("Performance", "How the firm is doing against the S&P 500, and how each decision-maker "
                                            "scores.", updated=common.updated("performance"))
     if actions.button("Recalculate", icon=":material/refresh:", key="perf_refresh"):
@@ -236,11 +251,13 @@ def performance():
                                  ("Total return", "Max drawdown", "Sharpe ratio")):
             f, b = firm.get(k), spy.get(k)
             with col:
+                tip = common.term_help({"total_ret_%": "return_pct", "max_drawdown_%": "drawdown",
+                                        "sharpe": "sharpe_ratio"}[k])
                 if k == "sharpe":
                     T.kpi_card(label, T.num(f), sub=f"SPY {T.num(b)}" if b is not None else "needs 20+ days",
-                               neutral=True)
+                               neutral=True, help=tip)
                 else:
-                    T.kpi_card(label, T.fmt_pct(f), delta=None if f is None or b is None else f - b,
+                    T.kpi_card(label, T.fmt_pct(f), help=tip, delta=None if f is None or b is None else f - b,
                                delta_text=None if f is None or b is None else f"{T.fmt_delta(f - b, suffix=' pts')} vs SPY")
         with c[3]:
             T.kpi_card("Trading days", str(firm["days"]))
@@ -256,13 +273,15 @@ def performance():
         T.empty_state("No ideas are old enough to score yet (each needs 1+ trading day).")
     else:
         common.table(card, hide_index=False, column_config={
-            "ideas": C.int("Ideas"), "scored": C.int("Scored"), "avg_ret_%": C.pct("Avg return"),
-            "avg_alpha_%": C.pct("Avg alpha"),
-            "hit_rate_%": st.column_config.ProgressColumn("Hit rate", format="%.0f%%", min_value=0, max_value=100)})
+            "ideas": C.int("Ideas"), "scored": C.int("Scored"),
+            "avg_ret_%": C.pct("Avg return", help=common.term_help("return_pct")),
+            "avg_alpha_%": C.pct("Avg alpha", help=common.term_help("alpha")),
+            "hit_rate_%": st.column_config.ProgressColumn("Hit rate", format="%.0f%%", min_value=0, max_value=100,
+                                                          help=common.term_help("hit_rate"))})
         st.caption("Small samples mean little: wait for 20–30+ scored ideas before drawing conclusions.")
     if not out["slippage"].empty:
         T.kpi_card("Average slippage", T.fmt_pct(out["slippage"].mean(), 3),
-                   sub="+ means you paid more than planned", neutral=True)
+                   sub="+ means you paid more than planned", neutral=True, help=common.term_help("slippage"))
     with st.expander("Every idea, scored"):
         common.table(out["scores"])
         st.download_button("Download CSV (for Power BI)", out["scores"].to_csv(index=False), icon=":material/download:",
@@ -272,6 +291,8 @@ def performance():
 # --------------------------------------------------------------------------
 def reports():
     mock = common.is_mock()
+    common.page_intro("Reports", "Written summaries of the firm's day or week, from its own numbers. A weekly read is "
+                                 "a good habit.", "m6-05-plan-and-journal")
     actions = T.page_header("Reports", "The Reporting agent writes up the period from the firm's own numbers "
                                        "(Haiku, under US$0.01 per report).")
     period = "daily" if actions.button("Write daily report", icon=":material/edit_note:", type="primary",
@@ -300,6 +321,8 @@ def reports():
 # --------------------------------------------------------------------------
 def ideas_log():
     mock = common.is_mock()
+    common.page_intro("Ideas log", "Every idea, where it came from and what happened to it: your trading journal.",
+                      "m6-05-plan-and-journal")
     T.page_header("Ideas log", "Every idea the firm has had, where it came from, and what happened to it.")
     df = svc.ideas_log(mock)
     if df.empty:
@@ -320,6 +343,8 @@ def ideas_log():
 
 # --------------------------------------------------------------------------
 def settings():
+    common.page_intro("Settings", "The risk rules the Risk agent applies to every trade. Smaller limits mean smaller "
+                                  "possible losses.", "m4-02-position-sizing")
     T.page_header("Settings", "Your firm's rules and connections.")
     r = risk.load_rules()
     st.markdown("## Risk rules")
@@ -327,16 +352,19 @@ def settings():
     with st.form("rules"):
         a, b = st.columns(2)
         new = {
-            "max_position_pct": a.number_input("Max position size (% of portfolio)", 1, 50, int(r["max_position_pct"])),
+            "max_position_pct": a.number_input("Max position size (% of portfolio)", 1, 50, int(r["max_position_pct"]),
+                                               help=common.term_help("position_size")),
             "high_vol_threshold_pct": a.number_input("High-volatility threshold (annualised %)", 10, 200,
                                                      int(r["high_vol_threshold_pct"])),
             "high_vol_max_position_pct": a.number_input("Max position for high-vol stocks (%)", 1, 50,
                                                         int(r["high_vol_max_position_pct"])),
             "size_by_conviction": a.toggle("Size by conviction (conviction/5 of the cap)", bool(r["size_by_conviction"])),
             "max_open_positions": b.number_input("Max open positions", 1, 50, int(r["max_open_positions"])),
-            "min_cash_pct": b.number_input("Minimum cash (% of portfolio)", 0, 90, int(r["min_cash_pct"])),
+            "min_cash_pct": b.number_input("Minimum cash (% of portfolio)", 0, 90, int(r["min_cash_pct"]),
+                                           help=common.term_help("cash_buffer")),
             "min_conviction": b.number_input("Minimum conviction to trade (1–5)", 1, 5, int(r["min_conviction"])),
-            "stop_loss_pct": b.number_input("Stop-loss (% below entry)", 1, 50, int(r["stop_loss_pct"])),
+            "stop_loss_pct": b.number_input("Stop-loss (% below entry)", 1, 50, int(r["stop_loss_pct"]),
+                                            help=common.term_help("stop_loss")),
         }
         if st.form_submit_button("Save rules", icon=":material/save:", type="primary"):
             svc.save_rules(new)

@@ -18,6 +18,14 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   parsing in pure `*_from_frames` / `compute_*` functions. `indicators.py`: pure RSI/MACD/Bollinger/ATR/levels.
   Alpaca bars default to RAW; pass `adjusted=True` to `market_data.fetch_bars` for multi-year comparisons.
 - `portfolio.py`: paper account cash, equity and positions.
+- `learn.py` + `learn/`: learning space. Lessons are Markdown in `learn/lessons/` (front-matter + final ```quiz JSON),
+  `learn/glossary.json`, `learn/missions.json`; `learn.validate()` checks them (pytest too). Progress tables:
+  lesson_progress, quiz_attempts, app_settings, note_comments. `agents/tutor.py` (pure-Python TF-IDF + Haiku) and
+  `agents/explainer.py` ("Explain this", cached by tile+data in services.explain). Both prompts start with
+  `learn.EDU_GUARDRAIL`: education only, never personal advice or price predictions. UI: `ui/learn.py`;
+  tooltips via `common.term_help(key)` / `term_label`; Beginner mode via `common.beginner()` / `show_advanced()`.
+- Haiku 5.5 thinks by default (hidden) and can spend all of max_tokens before writing text: pass
+  `**config.plain_call_options(model)` on short plain-English calls, and never cache an empty or cut-off reply.
 - `agents/`: `research.py`, `risk.py` (rules from `risk_rules.json`), `execution.py`, `performance.py`, `reporting.py`, `analyst.py`,
   `debate.py` (Bull vs Bear + judge; reuses `analyst.gather`/`fact_sheet`; code fact check; runs logged as agent='debate',
   proposals get ideas.source='debate'). Model prices for cost estimates: `config.MODEL_PRICES`.

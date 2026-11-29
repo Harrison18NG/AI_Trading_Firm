@@ -33,8 +33,9 @@ def write(facts, period="daily", mock=False):
 
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
     resp = client.messages.create(
-        model=REPORT_MODEL, max_tokens=1500, system=SYSTEM.format(period=period),
-        messages=[{"role": "user", "content": "FACTS (JSON):\n" + json.dumps(facts, indent=1, default=str)}])
+        model=REPORT_MODEL, max_tokens=2500, system=SYSTEM.format(period=period),
+        messages=[{"role": "user", "content": "FACTS (JSON):\n" + json.dumps(facts, indent=1, default=str)}],
+        **config.plain_call_options(REPORT_MODEL))
     text = "".join(b.text for b in resp.content if b.type == "text")
     return text, {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}
 
@@ -56,7 +57,8 @@ def market_read(facts, mock=False):
 
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
     resp = client.messages.create(
-        model=REPORT_MODEL, max_tokens=300, system=MARKET_READ_SYSTEM,
-        messages=[{"role": "user", "content": "NUMBERS (JSON):\n" + json.dumps(facts, separators=(",", ":"))}])
+        model=REPORT_MODEL, max_tokens=600, system=MARKET_READ_SYSTEM,
+        messages=[{"role": "user", "content": "NUMBERS (JSON):\n" + json.dumps(facts, separators=(",", ":"))}],
+        **config.plain_call_options(REPORT_MODEL))
     text = "".join(b.text for b in resp.content if b.type == "text").strip()
     return text, {"input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}

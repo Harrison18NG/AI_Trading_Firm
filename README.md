@@ -15,7 +15,8 @@ mock mode). The terminal commands below still work and run exactly the same code
 ## The control room
 
 **Navigation** is along the top: **Desk** (Morning brief · Market pulse · Watchlist · Workspace · Approvals),
-**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log), **Setup** (Settings).
+**Portfolio** (Portfolio · Performance), **Records** (Reports · Ideas log), **Learn** (Learn · Glossary · Ask the
+tutor · Missions), **Setup** (Settings).
 
 **The header** sits on every page:
 - **Status chips**: market open/closed, the market regime, MOCK DATA when in mock mode, and "N trades waiting"
@@ -66,6 +67,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
 | Analyst agent (FinRobot-style deep dive) | ✅ built |
 | Market Pulse (regime, sectors, macro, breadth) | ✅ built, feeds Research |
 | Bull vs Bear debate (debaters + judge, code fact check) | ✅ built |
+| Learning space (36 lessons, quizzes, glossary, tutor, missions, Beginner mode) | ✅ built |
 
 ## Setup (Windows + PyCharm)
 
@@ -251,6 +253,67 @@ tagged "Your idea". The minimum-conviction rule doesn't apply to your own ideas.
    where it still goes through the Risk agent and your approval. The scorecard tracks Analyst proposals separately.
 
 Paste anything else worth knowing (e.g. earnings-call notes) into "Extra context".
+
+## Learning space (for complete beginners)
+
+> **Education, not advice.** Everything in the Learn area, the tutor and "Explain this" is general information only,
+> not financial advice. The lesson content was drafted for this project and **should be reviewed** before you rely on
+> it or share it.
+
+The app teaches trading and investing basics, explains every number it shows, and lets you practise with paper money.
+It's under **Learn** in the top navigation.
+
+- **Learn hub**:
+  - **36 lessons in 7 modules**: Market basics · Reading a stock · Reading charts · Risk and money management ·
+    The market around you · Investor psychology · Using this app;
+  - progress bars per module, "continue where you left off", the next suggested lesson, a daily learning streak
+    and missions done.
+- **Lessons**:
+  - about 5-7 minutes each, in plain English with an everyday analogy;
+  - a worked example using a **made-up company** (e.g. "Harbour Coffee Co."), so no real company's figures are
+    stated wrongly;
+  - a **Key takeaways** box and the lesson's glossary words (hover for the meaning);
+  - **Try it in the app** opens the matching page, e.g. the RSI lesson opens SPY's Technicals tab;
+  - a **3-5 question quiz** with an explanation for every answer. 70% completes the lesson.
+- **Glossary**: 95 terms, searchable. Each one has a plain definition, why it matters, an example, honest "good or bad?"
+  guidance (e.g. "a high P/E isn't automatically bad") and its lesson.
+- **"What does this mean?" everywhere**: hover any ⓘ next to a number (Key statistics, Peers, Earnings, Technicals,
+  Market pulse, Portfolio, Performance, the scorecard) to see its glossary definition. One helper,
+  `ui/common.term_help("pe")`, keeps every tooltip consistent.
+- **Explain this simply**:
+  - a small button on the Workspace quote, chart, key statistics and tabs, on Market pulse tiles, and on Analyst
+    and debate notes;
+  - it sends **only the numbers on that tile** and their glossary entries to Claude Haiku, and returns what the
+    numbers say, what they don't tell you, and a question to ask yourself (never buy/sell advice);
+  - cached by tile + data, so the same numbers are never paid for twice;
+  - **about US$0.0003 per explanation**.
+- **Ask the tutor**:
+  - a chat that answers from the lessons and glossary, found with a small built-in TF-IDF search (no paid vector
+    database);
+  - it cites the lesson, says when something isn't covered, and can use the page you came from as context;
+  - education-only rules: no personal advice, no price predictions, no guarantees;
+  - keeps the last 6 messages and shows the running session cost: **about US$0.0003 per answer**.
+- **Missions**: 8 practice tasks checked automatically from the database (spread your watchlist across 3 sectors,
+  submit a small idea ≤ 2%, reject a trade with a reason, write your take on an Analyst note, run a debate, read a
+  weekly report...) with badges. Missions only *read* your activity; they never place or approve trades.
+- **Beginner mode** (⚙ menu, on by default, remembered):
+  - plain-English labels next to jargon ("P/E (ttm) · price vs profit");
+  - a "What am I looking at?" line at the top of each page, linked to its lesson;
+  - advanced detail (Ownership, MACD, debate rebuttals) behind **Show advanced**.
+- **Welcome tour**: 5 short steps on first launch (Morning brief, Workspace, Approvals, Learn), ending with
+  **Start with lesson 1**. Replay it from the ⚙ menu.
+
+**Editing content (no code needed)**:
+- Lessons are Markdown files in `learn/lessons/`, with front-matter (`id`, `title`, `level`, `minutes`, `module`,
+  `prerequisites`, `glossary_terms`, optional `try_it: Page|TICKER|Tab`) and a final ` ```quiz ` JSON block.
+- Terms live in `learn/glossary.json`; missions in `learn/missions.json`.
+- `pytest` (tests/test_learn.py) validates every file: required fields, one correct answer per question, glossary
+  terms that exist, valid prerequisites and pages. The Learn hub also lists any problems it finds.
+- Progress is stored in `firm.db` (`lesson_progress`, `quiz_attempts`, `app_settings`, `note_comments`).
+
+| Learn hub (dark) | A lesson (light) |
+|---|---|
+| ![Learn hub, dark theme](docs/screenshots/learn-hub-dark.png) | ![Lesson, light theme](docs/screenshots/lesson-light.png) |
 
 ## Bull vs Bear debate
 

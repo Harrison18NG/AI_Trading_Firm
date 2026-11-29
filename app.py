@@ -11,7 +11,9 @@ import uuid
 import streamlit as st
 
 import config
+import learn
 from ui import brief, common, header, market_pulse, pages, workspace
+from ui import learn as learn_ui
 from ui import theme as T
 
 st.set_page_config(page_title="AI Trading Firm", page_icon=":material/candlestick_chart:", layout="wide",
@@ -37,6 +39,13 @@ nav = {
         st.Page(pages.reports, title="Reports", icon=":material/description:", url_path="reports"),
         st.Page(pages.ideas_log, title="Ideas log", icon=":material/list_alt:", url_path="ideas"),
     ],
+    "Learn": [
+        st.Page(learn_ui.hub, title="Learn", icon=":material/school:", url_path="learn"),
+        st.Page(learn_ui.lesson, title="Lesson", icon=":material/menu_book:", url_path="lesson", visibility="hidden"),
+        st.Page(learn_ui.glossary_page, title="Glossary", icon=":material/dictionary:", url_path="glossary"),
+        st.Page(learn_ui.tutor_page, title="Ask the tutor", icon=":material/forum:", url_path="tutor"),
+        st.Page(learn_ui.missions_page, title="Missions", icon=":material/flag:", url_path="missions"),
+    ],
     "Setup": [
         st.Page(pages.settings, title="Settings", icon=":material/tune:", url_path="settings"),
     ],
@@ -45,9 +54,15 @@ for group in nav.values():
     for p in group:
         common.PAGES[p.title] = p
 
+common.beginner()   # loads the saved Beginner-mode setting (on by default for new users)
 T.apply()
 slots = header.reserve()
 current = st.navigation(nav, position="top")
 header.handle_command()
+# Guided first run: a short welcome tour, once (remembered in app_settings).
+if learn.get_setting("tour_done") is None and not st.session_state.get("_tour_shown") \
+        and st.query_params.get("tour") != "0":
+    st.session_state["_tour_shown"] = True
+    learn_ui.welcome_tour()
 current.run()
 header.fill(slots, st.session_state["mock"])

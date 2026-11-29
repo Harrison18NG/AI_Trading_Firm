@@ -140,6 +140,14 @@ def _set_mock():
     st.session_state["mock"] = bool(st.session_state.get("_mock_toggle"))
 
 
+def _set_beginner():
+    import learn
+
+    on = bool(st.session_state.get("_beginner_toggle"))
+    st.session_state["beginner"] = on
+    learn.set_setting("beginner_mode", "1" if on else "0")
+
+
 def _settings_panel():
     keys_ok = not config.missing_keys()
     # "mock" is a plain session key (not the widget's key), so it survives page switches even on runs
@@ -147,6 +155,18 @@ def _settings_panel():
     st.session_state["_mock_toggle"] = bool(st.session_state.get("mock"))
     st.toggle("Mock mode (fake data, free)", key="_mock_toggle", on_change=_set_mock,
               help="Fake prices and no AI calls, so nothing costs money or touches your paper account.")
+    st.session_state["_beginner_toggle"] = common.beginner()
+    st.toggle("Beginner mode", key="_beginner_toggle", on_change=_set_beginner,
+              help="Plain-English labels next to jargon, a 'what am I looking at?' line on each page, and advanced "
+                   "detail tucked away until you ask for it.")
+    if st.button("Replay the welcome tour", icon=":material/tour:", type="tertiary", key="replay_tour"):
+        import learn
+
+        from ui import learn as learn_ui
+
+        learn.set_setting("tour_done", None)
+        st.session_state["tour_step"] = 0
+        learn_ui.welcome_tour()
     if not st.session_state.get("mock") and not keys_ok:
         st.error(f"Missing in .env: {', '.join(config.missing_keys())}")
     st.caption("Light or dark: app menu ⋮ › Settings › Theme. Paper trading only; you approve every trade.")

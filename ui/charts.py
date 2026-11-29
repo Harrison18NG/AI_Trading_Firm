@@ -168,12 +168,16 @@ def relative_strength_chart(rows, height=430):
     return fig
 
 
-def technical_chart(df, levels=None, height=HEIGHT["xl"]):
-    """Price + Bollinger Bands + support/resistance, then RSI, then MACD: three panels on one shared
+def technical_chart(df, levels=None, height=HEIGHT["xl"], show_macd=True):
+    """Price + Bollinger Bands + support/resistance, then RSI, then (optionally) MACD: panels on one shared
     x-axis, each with its own single y-scale (never two scales on one panel)."""
     p = _c()
     up_c, down_c, s = p["up"], p["down"], p["series"]
-    fig = make_subplots(rows=3, cols=1, shared_xaxes=True, row_heights=[0.58, 0.19, 0.23], vertical_spacing=0.035)
+    rows = 3 if show_macd else 2
+    if not show_macd:
+        height = int(height * 0.8)
+    fig = make_subplots(rows=rows, cols=1, shared_xaxes=True, vertical_spacing=0.035,
+                        row_heights=[0.58, 0.19, 0.23] if show_macd else [0.75, 0.25])
     x = df.index
     fig.add_trace(go.Candlestick(
         x=x, open=df["open"], high=df["high"], low=df["low"], close=df["close"], name="Price",
@@ -199,19 +203,21 @@ def technical_chart(df, levels=None, height=HEIGHT["xl"]):
                              hovertemplate="%{y:.1f}"), row=2, col=1)
     for lvl in (30, 70):
         fig.add_hline(y=lvl, line=dict(color=p["muted"], width=1, dash="dot"), row=2, col=1)
-    hist = df["hist"]
-    fig.add_trace(go.Bar(x=x, y=hist, name="MACD histogram", showlegend=False,
-                         marker_color=[_alpha(up_c, "99") if v >= 0 else _alpha(down_c, "99") for v in hist.fillna(0)],
-                         hovertemplate="%{y:.3f}"), row=3, col=1)
-    fig.add_trace(go.Scatter(x=x, y=df["macd"], name="MACD (12, 26)", mode="lines",
-                             line=dict(color=s[0], width=1.5), hovertemplate="%{y:.3f}"), row=3, col=1)
-    fig.add_trace(go.Scatter(x=x, y=df["signal"], name="Signal (9)", mode="lines",
-                             line=dict(color=s[1], width=1.5), hovertemplate="%{y:.3f}"), row=3, col=1)
+    if show_macd:
+        hist = df["hist"]
+        fig.add_trace(go.Bar(x=x, y=hist, name="MACD histogram", showlegend=False,
+                             marker_color=[_alpha(up_c, "99") if v >= 0 else _alpha(down_c, "99") for v in hist.fillna(0)],
+                             hovertemplate="%{y:.3f}"), row=3, col=1)
+        fig.add_trace(go.Scatter(x=x, y=df["macd"], name="MACD (12, 26)", mode="lines",
+                                 line=dict(color=s[0], width=1.5), hovertemplate="%{y:.3f}"), row=3, col=1)
+        fig.add_trace(go.Scatter(x=x, y=df["signal"], name="Signal (9)", mode="lines",
+                                 line=dict(color=s[1], width=1.5), hovertemplate="%{y:.3f}"), row=3, col=1)
     _style(fig, height)
     fig.update_layout(xaxis_rangeslider_visible=False, bargap=0.2)
     fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"])])
     fig.update_yaxes(range=[0, 100], tickvals=[30, 50, 70], tickformat=".0f", row=2, col=1, title_text="RSI")
-    fig.update_yaxes(tickformat=".2f", row=3, col=1, title_text="MACD")
+    if show_macd:
+        fig.update_yaxes(tickformat=".2f", row=3, col=1, title_text="MACD")
     fig.update_yaxes(title_text="Price", row=1, col=1)
     return fig
 
