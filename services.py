@@ -205,15 +205,17 @@ def get_portfolio(mock=False):
     return pf.get_portfolio(mock=mock)
 
 
-def run_performance(mock=False, save=True):
+def run_performance(mock=False, save=True, equity_start=None):
+    """equity_start (date): fetch the account's equity from then on (the public track record); default 3 months."""
     require_keys(mock)
     conn = db.connect()
     ideas = [dict(r) for r in conn.execute(
         "SELECT i.* FROM ideas i JOIN runs r ON r.id = i.run_id WHERE r.mock = ? ORDER BY i.id", (int(mock),))]
     port = pf.get_portfolio(mock=mock)
-    oldest = min([i["created_at"][:10] for i in ideas], default=db.now_utc()[:10])
+    oldest = min([i["created_at"][:10] for i in ideas] + ([str(equity_start)[:10]] if equity_start else []),
+                 default=db.now_utc()[:10])
     bars = performance.load_bars({i["ticker"] for i in ideas} | set(port.positions), oldest, mock=mock)
-    equity = performance.equity_history(mock=mock)
+    equity = performance.equity_history(mock=mock, start=equity_start)
     firm, spy = performance.firm_vs_spy(equity, bars)
     scores = performance.score_ideas(ideas, bars)
     card = performance.scorecard(scores)
@@ -231,7 +233,8 @@ def run_performance(mock=False, save=True):
             curve = curve / curve.iloc[0] * 100
 
     out = {"portfolio": port, "equity": equity, "firm": firm, "spy": spy, "scores": scores,
-           "scorecard": card, "slippage": slip, "curve": curve}
+           "scorecard": card, "slippage": slip, "curve": curve,
+           "closes": {s: g.set_index("timestamp")["close"] for s, g in bars.groupby("symbol")}}
     if save:
         save_idea_scores(scores)
         save_idea_outcomes(performance.horizon_outcomes(ideas, bars))
@@ -391,6 +394,45 @@ def export_insights(ins):
     path = out_dir / f"insights_{'demo_' if ins['demo'] else ''}{db.now_utc()[:10]}.csv"
     insights_table(ins).to_csv(path, index=False)
     return path
+
+
+def track_record_inputs(mock=False, demo=False):
+    """Raw inputs for the public track record (publish/track_record.py does the allow-listing and formatting).
+    Mock data is refused unless demo=True, so a fake track record can't be published by accident."""
+    from publish.track_record import PublishRefused
+
+    if mock and not demo:
+        raise PublishRefused("Refusing to publish mock data. Use --demo for a watermarked DEMO build, "
+                             "or run without --mock to publish your paper-trading record.")
+    if demo:   # a full synthetic history (labelled DEMO everywhere), never real or mock firm.db rows
+        from analytics import demo as demo_data
+
+        return demo_data.track_record_inputs()
+    use_mock = bool(mock)
+    conn = db.connect()
+    ideas = [dict(r) for r in conn.execute(
+        "SELECT i.id, i.created_at, i.ticker, i.action, i.conviction, COALESCE(i.source, 'research') AS source, "
+        "i.status, i.thesis, i.decision_note, i.qty, i.target_pct, i.risk_price, i.fill_price, i.filled_at, "
+        "CASE WHEN json_valid(rr.raw_output) THEN json_extract(rr.raw_output, '$.equity') END AS equity_at_idea "
+        "FROM ideas i JOIN runs r ON r.id = i.run_id LEFT JOIN runs rr ON rr.id = i.risk_run_id "
+        "WHERE r.mock = ? ORDER BY i.id", (int(use_mock),))]
+    fills = sorted(i["filled_at"] for i in ideas if i["status"] == "executed" and i["filled_at"])
+    since = (fills[0] if fills else min((i["created_at"] for i in ideas), default=db.now_utc()))[:10]
+    perf = run_performance(use_mock, save=False, equity_start=since)
+    try:
+        calib = insights(use_mock, demo=use_mock)["calibration"][20]["All AI"]["summary"]
+    except Exception:   # the headline is a bonus
+        calib = None
+    return {"demo": bool(demo), "since": since, "ideas": ideas, "perf": perf, "calibration": calib,
+            "rules": risk.load_rules()}
+
+
+def publish_track_record(mock=False, demo=False, out_dir=None):
+    """Build docs/track-record (index.html, data.json, share.png, weekly_post.md). Returns the build summary."""
+    from publish import track_record
+
+    return track_record.build(track_record_inputs(mock, demo), out_dir or track_record.OUT_DIR,
+                              show_notes=config.PUBLISH_SHOW_NOTES, repo_url=config.PUBLISH_REPO_URL)
 
 
 def refresh_tickers(tickers=None, mock=False, max_age_days=7):

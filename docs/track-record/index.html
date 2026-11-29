@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>AI Trading Firm: live paper-trading track record</title>
+<meta name="description" content="AI agents propose trades, a human approves them; every paper trade measured against the S&amp;P 500.">
+<meta property="og:title" content="AI Trading Firm: live paper-trading track record"><meta property="og:image" content="share.png">
+<meta name="robots" content="index,follow"><style>
+:root{--bg:#ffffff;--panel:#f6f7f9;--panel2:#eceff3;--border:#d9dde3;--grid:#e3e6ea;--text:#14171c;--muted:#5a636e;--accent:#1a62bd;--primary:#1f6fd1;--up:#0a7d1e;--down:#c23434;--warn:#875a00;--neutral:#c9ced6;--bar:#9aa3ad;--s1:#1f6fd1;--s2:#c4501a;color-scheme:light dark}
+@media (prefers-color-scheme:dark){:root{--bg:#0f1216;--panel:#171b21;--panel2:#1f242b;--border:#262b33;--grid:#262b33;--text:#e6e8eb;--muted:#9aa3ad;--accent:#338ced;--primary:#2f74d0;--up:#0aac23;--down:#eb6263;--warn:#d69e2e;--neutral:#3a4049;--bar:#5b6470;--s1:#338ced;--s2:#e76624}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:1080px;margin:0 auto;padding:24px 16px 48px}
+h1{font-size:1.7rem;line-height:1.25;margin:.2em 0} h2{font-size:1.2rem;margin:2em 0 .6em}
+a{color:var(--accent)} .muted{color:var(--muted)} .up{color:var(--up)} .down{color:var(--down)}
+.num,td.n{font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;font-variant-numeric:tabular-nums}
+.sub{color:var(--muted);margin:0 0 4px} .since{font-weight:600;color:var(--text)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;margin:20px 0}
+.kpi{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:12px 14px}
+.kpi .l{font-size:.72rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.kpi .v{font-size:1.6rem;font-family:"JetBrains Mono",ui-monospace,Consolas,monospace;margin:2px 0}
+.kpi .s{font-size:.8rem;color:var(--muted)}
+.card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:.85rem;color:var(--muted);margin-bottom:6px}
+.legend i{display:inline-block;width:18px;height:3px;vertical-align:middle;margin-right:6px}
+.chart{width:100%;height:auto;display:block} .chart.narrow{display:none}
+.chart .grid{stroke:var(--grid);stroke-width:1} .chart .base{stroke:var(--muted);stroke-dasharray:2 4}
+.chart .tick{fill:var(--muted);font:11px ui-monospace,Consolas,monospace}
+.chart .line{fill:none;stroke-width:2;vector-effect:non-scaling-stroke}
+.chart .s1{stroke:var(--s1)} .chart .s2{stroke:var(--s2)} .chart .hit{fill:transparent;pointer-events:all}
+.tbl{overflow-x:auto;border:1px solid var(--border);border-radius:10px}
+table{border-collapse:collapse;width:100%;font-size:.86rem}
+th,td{padding:7px 10px;text-align:left;border-bottom:1px solid var(--border);white-space:nowrap}
+th{background:var(--panel2);font-weight:600;color:var(--muted);font-size:.78rem}
+td.n,th.n{text-align:right} td.wrap{white-space:normal;min-width:240px}
+tr:last-child td{border-bottom:0}
+.verdict{border-left:4px solid var(--accent);padding:10px 14px;background:var(--panel);border-radius:6px}
+.disclaimer{margin-top:28px;padding:14px;border:1px solid var(--warn);border-radius:10px;background:var(--panel);font-size:.88rem}
+footer{margin-top:24px;color:var(--muted);font-size:.8rem}
+.demo-banner{position:sticky;top:0;z-index:10;background:var(--warn);color:var(--bg);text-align:center;font-weight:700;
+padding:6px;letter-spacing:.06em}
+body.demo::before{content:"DEMO DATA  DEMO DATA  DEMO DATA";position:fixed;top:40%;left:-10%;width:120%;
+text-align:center;transform:rotate(-24deg);font-size:7vw;font-weight:800;color:var(--warn);opacity:.10;
+pointer-events:none;z-index:0;white-space:nowrap}
+ul{padding-left:20px} li{margin:4px 0}
+@media (max-width:600px){h1{font-size:1.35rem} .kpi .v{font-size:1.3rem}
+.chart.wide{display:none} .chart.narrow{display:block}}
+</style></head>
+<body class=""><main>
+<p class="sub">AI Trading Firm · paper trading</p>
+<h1>AI Trading Firm: live paper-trading track record since <span class="since">2026-11-26</span></h1>
+<p class="sub">Last updated 29 Nov 2026 22:58 Perth. Every executed trade and every scored idea is listed below: nothing is left out.</p>
+<div class="kpis"><div class="kpi"><div class="l">Total return</div><div class="v"><span class="up">▲ +0.08%</span></div><div class="s">vs SPY —</div></div><div class="kpi"><div class="l">Max drawdown</div><div class="v">+0.00%</div><div class="s">SPY —</div></div><div class="kpi"><div class="l">Sharpe ratio</div><div class="v">—</div><div class="s">shown after 20+ trading days</div></div><div class="kpi"><div class="l">Trades</div><div class="v">0</div><div class="s">every executed paper trade</div></div><div class="kpi"><div class="l">Hit rate</div><div class="v">—</div><div class="s">trades that beat SPY (n=0) · too few to judge</div></div></div>
+
+<h2>Growth of 100: firm vs S&amp;P 500 (SPY)</h2>
+<div class="card"><div class="legend"><span><i style="background:var(--s1)"></i>AI Trading Firm</span>
+<span><i style="background:var(--s2)"></i>SPY</span><span>dotted line = 100 (start)</span></div>
+<p class="muted">The chart appears after 2+ trading days of account history.</p></div>
+
+<h2>Month by month</h2><div class="tbl"><table><thead><tr><th class="">Month</th><th class="n">Firm</th><th class="n">SPY</th><th class="n">Firm minus SPY</th></tr></thead><tbody><tr><td>2026-11</td><td class="n"><span class="">• +0.00%</span></td><td class="n"><span class="">• +0.00%</span></td><td class="n"><span class="">• +0.00 pts</span></td></tr></tbody></table></div>
+
+<h2>Scorecard: who adds value?</h2>
+<p class="muted">Every idea, approved or not, measured against SPY over the same days since it was made. Alpha = idea return
+minus SPY. Groups with fewer than 20 scored ideas are marked "too few to judge".</p><div class="tbl"><table><thead><tr><th class="">Group</th><th class="">Ideas</th><th class="">Scored</th><th class="n">Avg return</th><th class="n">Avg alpha</th><th class="n">Hit rate</th><th class="">Enough data?</th></tr></thead><tbody><tr><td>Research: all ideas</td><td>5</td><td>3</td><td class="n"><span class="up">▲ +2.61%</span></td><td class="n"><span class="up">▲ +0.91%</span></td><td class="n">33.0%</td><td>too few to judge (3 scored)</td></tr><tr><td>Research: conviction 2</td><td>4</td><td>2</td><td class="n"><span class="up">▲ +3.38%</span></td><td class="n"><span class="up">▲ +1.68%</span></td><td class="n">50.0%</td><td>too few to judge (2 scored)</td></tr><tr><td>Research: conviction 3</td><td>1</td><td>1</td><td class="n"><span class="up">▲ +1.07%</span></td><td class="n"><span class="down">▼ -0.62%</span></td><td class="n">0.0%</td><td>too few to judge (1 scored)</td></tr><tr><td>You: your own ideas</td><td>1</td><td>1</td><td class="n"><span class="up">▲ +4.45%</span></td><td class="n"><span class="up">▲ +2.75%</span></td><td class="n">100.0%</td><td>too few to judge (1 scored)</td></tr><tr><td>Risk: passed</td><td>4</td><td>4</td><td class="n"><span class="up">▲ +3.07%</span></td><td class="n"><span class="up">▲ +1.37%</span></td><td class="n">50.0%</td><td>too few to judge (4 scored)</td></tr><tr><td>Risk: rejected</td><td>0</td><td>0</td><td class="n"><span class="muted">—</span></td><td class="n"><span class="muted">—</span></td><td class="n">—</td><td>too few to judge (0 scored)</td></tr><tr><td>You: approved</td><td>4</td><td>4</td><td class="n"><span class="up">▲ +3.07%</span></td><td class="n"><span class="up">▲ +1.37%</span></td><td class="n">50.0%</td><td>too few to judge (4 scored)</td></tr><tr><td>You: rejected</td><td>0</td><td>0</td><td class="n"><span class="muted">—</span></td><td class="n"><span class="muted">—</span></td><td class="n">—</td><td>too few to judge (0 scored)</td></tr></tbody></table></div>
+
+<h2>Calibration</h2><div class="verdict"><b>Is the AI's conviction meaningful?</b> Collecting data (0/20). <span class="muted">(all AI ideas, 20 trading days after each idea)</span></div>
+
+<h2>Trade log (0 trades)</h2>
+<p class="muted">Sizes are % of the portfolio when the trade was sized. Return runs from the fill to the exit (closed) or the
+latest close (open); SELL trades count as positive when the price fell. Prices in US$ per share.</p><p class="muted">Nothing yet.</p>
+
+<h2>Every scored idea (4)</h2>
+<p class="muted">Including the ideas I or the Risk agent rejected, so the record can't be cherry-picked.</p><div class="tbl"><table><thead><tr><th class="">Date</th><th class="">Ticker</th><th class="">Action</th><th class="">Conviction</th><th class="">Proposed by</th><th class="">Outcome</th><th class="">Trading days</th><th class="n">Return</th><th class="n">Alpha vs SPY</th></tr></thead><tbody><tr><td>2026-11-26</td><td>COST</td><td>BUY</td><td>3</td><td>Research agent</td><td>order sent</td><td>1</td><td class="n"><span class="up">▲ +1.07%</span></td><td class="n"><span class="down">▼ -0.62%</span></td></tr><tr><td>2026-11-26</td><td>TSLA</td><td>BUY</td><td>2</td><td>Research agent</td><td>order sent</td><td>1</td><td class="n"><span class="up">▲ +5.29%</span></td><td class="n"><span class="up">▲ +3.59%</span></td></tr><tr><td>2026-11-26</td><td>XOM</td><td>BUY</td><td>2</td><td>Research agent</td><td>order sent</td><td>1</td><td class="n"><span class="up">▲ +1.46%</span></td><td class="n"><span class="down">▼ -0.23%</span></td></tr><tr><td>2026-11-26</td><td>FPS</td><td>BUY</td><td>3</td><td>Me (own idea)</td><td>approved</td><td>1</td><td class="n"><span class="up">▲ +4.45%</span></td><td class="n"><span class="up">▲ +2.75%</span></td></tr></tbody></table></div>
+
+<h2>How it works</h2>
+<ul><li><b>Research agent</b> (Claude) reads market data and news each morning and proposes ideas with a conviction 1-5.</li>
+<li><b>Risk agent</b> (plain code) checks every idea against fixed rules and sizes it.</li>
+<li><b>A human (me) approves or rejects every trade.</b> Nothing is ever traded automatically.</li>
+<li><b>Execution agent</b> sends approved orders to an Alpaca <b>paper</b> account (simulated money).</li>
+<li><b>Performance agent</b> scores every idea and decision-maker against SPY; an Analyst agent and a Bull vs Bear
+debate add deep dives on single stocks.</li></ul>
+<p class="muted">Risk rules in force:</p><ul><li>Max position size: 10% of the portfolio</li><li>Max 5% in a high-volatility stock</li><li>At most 8 open positions</li><li>Keep at least 20% in cash</li><li>Ideas below conviction 2 are rejected</li><li>Stop-loss: sell proposal at -8% from cost</li></ul>
+
+<div class="disclaimer"><b>Disclaimer.</b> Paper trading with simulated money: no real money is invested and no real orders are placed. This is a personal software project, not financial advice or a recommendation to buy or sell anything. Past performance does not predict future results. Prices and data from Alpaca (IEX feed) and Yahoo Finance; returns are estimates before taxes and fees.</div>
+<footer>Built 29 Nov 2026 22:58 Perth · data.json has every number on this page · paper trading</footer>
+</main></body></html>

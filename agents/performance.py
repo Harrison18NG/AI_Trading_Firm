@@ -158,10 +158,11 @@ def scorecard(scores):
 # --------------------------------------------------------------------------
 # 2. Firm-level: the paper account vs SPY
 # --------------------------------------------------------------------------
-def equity_history(mock=False):
-    """Daily equity of the paper account as a pandas Series (UTC dates)."""
+def equity_history(mock=False, start=None):
+    """Daily equity of the paper account as a pandas Series (UTC dates). start (date) = from then on; default 3 months."""
     if mock:
-        idx = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=30, tz="UTC")
+        periods = 30 if start is None else max(30, len(pd.bdate_range(start, pd.Timestamp.today().normalize())))
+        idx = pd.bdate_range(end=pd.Timestamp.today().normalize(), periods=periods, tz="UTC")
         vals, v = [], 100_000.0
         for k in range(len(idx)):
             v *= 1 + (0.001 if k % 3 else -0.002)
@@ -172,7 +173,11 @@ def equity_history(mock=False):
     from alpaca.trading.requests import GetPortfolioHistoryRequest
 
     client = TradingClient(config.ALPACA_API_KEY, config.ALPACA_SECRET_KEY, paper=True)
-    h = client.get_portfolio_history(GetPortfolioHistoryRequest(period="3M", timeframe="1D"))
+    if start is None:
+        req = GetPortfolioHistoryRequest(period="3M", timeframe="1D")
+    else:
+        req = GetPortfolioHistoryRequest(start=pd.Timestamp(start).to_pydatetime(), timeframe="1D")
+    h = client.get_portfolio_history(req)
     s = pd.Series(h.equity, index=pd.to_datetime(h.timestamp, unit="s", utc=True), dtype="float")
     return s[s > 0].dropna()
 

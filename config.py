@@ -25,6 +25,16 @@ JUDGE_MODEL = os.getenv("JUDGE_MODEL", "claude-sonnet-5-5")        # Portfolio M
 DEBATE_ROUNDS = int(os.getenv("DEBATE_ROUNDS", "1"))               # rebuttal rounds, 1 or 2
 ASK_MODEL = os.getenv("ASK_MODEL", "claude-haiku-5-5")             # 'Ask your data' (text-to-SQL)
 
+
+def _flag(name, default="false"):
+    return os.getenv(name, default).strip().lower() in ("1", "true", "yes", "on")
+
+
+# Public track record (publish/): what may be published, and whether the Saturday run may git push
+PUBLISH_AUTO_PUSH = _flag("PUBLISH_AUTO_PUSH")      # off: run_daily.bat only builds the site
+PUBLISH_SHOW_NOTES = _flag("PUBLISH_SHOW_NOTES")    # off: my decision notes and my own theses stay private
+PUBLISH_REPO_URL = os.getenv("PUBLISH_REPO_URL", "").strip()
+
 # US$ per million tokens (input, output). Used for cost estimates only; check current prices in the console.
 MODEL_PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00),

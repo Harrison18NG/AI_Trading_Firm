@@ -129,6 +129,53 @@ def _add_closing_sells(df, rng):
     return pd.concat([df, pd.DataFrame(extra, columns=df.columns)], ignore_index=True) if extra else df
 
 
+def track_record_inputs(seed=2026, today=None):
+    """Synthetic inputs for a DEMO build of the public track record (publish/track_record.py), in the same shape as
+    services.track_record_inputs: synthetic prices for every ticker and SPY, fills taken from those prices, an equity
+    curve, and Performance's own scoring (performance.score_ideas / scorecard / curve_stats)."""
+    from agents import performance, risk
+    from analytics import calibration as cal
+
+    today = pd.Timestamp(today or pd.Timestamp.today()).normalize()
+    hist = history(seed=seed, today=today)
+    rng = np.random.default_rng(seed + 1)
+    days = pd.bdate_range(end=today, periods=6 * 21 + 10, tz="UTC")
+    bars, closes = [], {}
+    spy_daily = rng.normal(0.0004, 0.009, len(days))
+    for sym, start in [("SPY", 600.0)] + [(t, BASE[t]) for t in TICKERS]:
+        # each stock = the market (beta ~1) + its own noise, so alpha comes only from the stock-specific part
+        daily = spy_daily if sym == "SPY" else spy_daily * rng.uniform(0.8, 1.3) + rng.normal(0.0001, 0.012, len(days))
+        px = start * np.cumprod(1 + daily)
+        closes[sym] = pd.Series(px, index=days)
+        bars += [{"symbol": sym, "timestamp": d, "close": float(p)} for d, p in zip(days, px)]
+    bars = pd.DataFrame(bars)
+    ideas = []
+    for r in hist.to_dict("records"):
+        i = {k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in r.items()}
+        i["id"] = i.pop("idea_id")
+        i["thesis"] = f"Synthetic demo idea: {i['action']} {i['ticker']} (made-up data)."
+        if i["status"] == "executed" and i.get("filled_at"):    # every fill = the synthetic close that day
+            prior = closes[i["ticker"]][closes[i["ticker"]].index <= pd.Timestamp(i["filled_at"])]
+            if not prior.empty:
+                i["fill_price"] = round(float(prior.iloc[-1]), 2)
+        i["risk_price"] = i.get("fill_price") or i.get("entry_price")
+        ideas.append(i)
+    since = min(i["filled_at"] for i in ideas if i["status"] == "executed" and i.get("filled_at"))[:10]
+    spy = closes["SPY"]
+    spy_ret = spy.pct_change().fillna(0)
+    equity = 100_000 * np.cumprod(1 + spy_ret * 0.8 + rng.normal(0.0002, 0.004, len(spy_ret)))
+    equity = pd.Series(equity.values, index=days)
+    equity = equity[equity.index >= pd.Timestamp(since, tz="UTC").normalize()]
+    curve = pd.concat({"Firm": equity, "SPY": spy[spy.index >= equity.index[0]]}, axis=1).dropna()
+    curve = curve / curve.iloc[0] * 100
+    scores = performance.score_ideas([{**i, "decision_note": i.get("decision_note")} for i in ideas], bars)
+    o = cal.outcomes(hist, cal.SOURCES["All AI"], 20)
+    return {"demo": True, "since": since, "ideas": ideas, "rules": risk.load_rules(),
+            "calibration": cal.summary(o, cal.by_conviction(o)),
+            "perf": {"firm": performance.curve_stats(curve["Firm"]), "spy": performance.curve_stats(curve["SPY"]),
+                     "scores": scores, "scorecard": performance.scorecard(scores), "curve": curve, "closes": closes}}
+
+
 def _sell(df, b, idea_id, sold, ret, win):
     """A manual SELL that closes buy `b` at `ret` % after it filled."""
     px = round(b["fill_price"] * (1 + ret / 100), 2)

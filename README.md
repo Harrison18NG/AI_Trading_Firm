@@ -70,6 +70,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
 | Learning space (36 lessons, quizzes, glossary, tutor, missions, Beginner mode) | ✅ built |
 | Ask your data (plain English -> read-only SQL, chart, table) | ✅ built, eval 25/25 |
 | Insights: calibration + decision coach (5/20/60-day outcomes) | ✅ built, no AI |
+| Public track record (GitHub Pages, share card, weekly post) | ✅ built, no AI |
 
 ## Setup (Windows + PyCharm)
 
@@ -98,6 +99,7 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
    python main.py debate NVDA  # Bull vs Bear debate + judge (~US$0.05; --rounds 2 for a second round)
    python main.py ask "Which sector made the most money?"  # Ask your data (~US$0.0002 per question)
    python main.py insights   # is the AI overconfident? your habits (free, no AI; --horizon 5|20|60, --recalc, --demo)
+   python main.py publish    # build the public track record in docs/track-record (--push to GitHub, --demo to try)
    python main.py ideas      # see the log
    python main.py rules      # see the current risk rules
    ```
@@ -228,6 +230,67 @@ overconfident 5/5 ideas, chasing and holding losers, so every chart and verdict 
 
 **Read it carefully.** With a handful of ideas, nothing here means much, and the page says so. Calibration
 needs months of history before 5/5 vs 3/5 can be told apart from luck.
+
+## Public track record (GitHub Pages)
+
+`python main.py publish` builds a public "AI firm vs S&P 500" page in `docs/track-record/` from your **paper-trading**
+record. It is free and uses no AI. The site is static and self-contained: no scripts and no external requests. It has
+light and dark themes and works on mobile.
+
+**What the page shows:**
+- The start date, shown prominently.
+- KPIs against SPY: return, max drawdown, Sharpe (after 20+ days), trades and hit rate.
+- A growth-of-100 chart and month-by-month returns.
+- The scorecard. Groups with fewer than 20 scored ideas say "too few to judge".
+- The calibration verdict from Insights.
+- **Every executed trade**: date, ticker, size as % of the portfolio, entry, latest or exit price, return, alpha,
+  which agent proposed it and a one-line thesis.
+- **Every scored idea**, including rejected ones, so the record can't be cherry-picked.
+- How it works, and a disclaimer.
+
+`data.json` holds every number on the page. `share.png` is a 1200×630 card for LinkedIn, and `weekly_post.md` is a
+short, factual post draft with the disclaimer.
+
+**What is never published:**
+- API keys, account numbers or order IDs, and raw AI output or prompts;
+- dollar amounts (only %);
+- your decision notes and the theses of your own ideas. These appear only with `PUBLISH_SHOW_NOTES=true`.
+
+Mock data is refused. `--demo` builds a full synthetic example watermarked **DEMO DATA** on every page, and a demo
+build is never pushed.
+
+**Commands:**
+```
+python main.py publish            # build from the paper account (open docs/track-record/index.html to check)
+python main.py publish --demo     # try it with synthetic DEMO data
+python main.py publish --push     # build, show the files, ask y/n, then commit + push ONLY docs/track-record
+```
+`run_daily.bat` runs the weekly report and then rebuilds the site on Saturdays. It pushes only when
+`PUBLISH_AUTO_PUSH=true` is set in `.env`, which is off by default.
+
+**One-time GitHub setup:**
+1. Before you push, check that `.env` and `firm.db` are not tracked: `git ls-files` must not list them. Both are in
+   `.gitignore`.
+2. On github.com, create a repository. It must be **public** for free GitHub Pages, and the whole code becomes
+   visible.
+3. In this folder:
+   ```
+   git remote add origin https://github.com/<you>/<repo>.git
+   git push -u origin master
+   ```
+4. On GitHub, go to **Settings › Pages › Build and deployment › Deploy from a branch** and choose `master`, folder
+   `/docs`, then Save.
+5. Add `PUBLISH_REPO_URL=https://github.com/<you>/<repo>` to `.env` so the page links to the code. Then run
+   `python main.py publish --push`.
+6. After a minute or two the site is live at **`https://<you>.github.io/<repo>/track-record/`**. The address
+   `https://<you>.github.io/<repo>/` redirects there.
+
+**Résumé and LinkedIn:**
+- **Résumé**, under Projects: "AI Trading Firm: multi-agent paper-trading system (Python, Claude API, Alpaca,
+  Streamlit); live public track record vs S&P 500: <link>". Keep it factual and say "paper trading".
+- **LinkedIn**: add the link under Featured, or Projects › Add project. For posts, upload `share.png` and adapt
+  `weekly_post.md`, replacing `<your GitHub Pages link>`. Keep the disclaimer.
+- Wait for 20 or more trades before you highlight results. The page says "too few to judge" until then.
 
 ## Workspace (one ticker, everything about it)
 

@@ -331,6 +331,44 @@ def cmd_insights(mock, horizon=20, recalc=False, demo=False):
     print(f"\nSaved {svc.export_insights(ins).relative_to(config.BASE_DIR)} (for Power BI)")
 
 
+def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
+    """Build the public track record (docs/track-record). Optional: commit + push only that folder."""
+    from publish import git_push
+    from publish.track_record import PublishRefused
+
+    try:
+        out = svc.publish_track_record(mock, demo)
+    except PublishRefused as e:
+        sys.exit(f"!! {e}")
+    print(("DEMO DATA build (watermarked, never pushed). " if out["demo"] else "")
+          + f"Built {out['dir'].relative_to(config.BASE_DIR)}: {', '.join(out['files'])}")
+    print(f"Since {out['since']} · {out['trades']} trades · {out['scored_ideas']} scored ideas. "
+          f"Notes {'INCLUDED (PUBLISH_SHOW_NOTES=true)' if config.PUBLISH_SHOW_NOTES else 'kept private'}.")
+    print(f"Open {out['dir'] / 'index.html'} to check it. LinkedIn draft: weekly_post.md; card: share.png")
+    if auto:
+        push = push or config.PUBLISH_AUTO_PUSH
+        yes = True
+        if not push:
+            print("Not pushing (PUBLISH_AUTO_PUSH is off).")
+    if not push:
+        return
+    try:
+        remote = git_push.check()
+        files = git_push.stage()
+        if not files:
+            print("Nothing changed in docs/track-record: nothing to push.")
+            return
+        print(f"\nThese files will be committed and pushed to '{remote}' (only {git_push.SITE}):")
+        print("\n".join("  " + f for f in files))
+        if not yes and input("Push them? [y/N] ").strip().lower() != "y":
+            print("Not pushed. (They stay staged; nothing else was touched.)")
+            return
+        print(git_push.commit_and_push(f"Track record {out['since']} to {svc.db.now_utc()[:10]}") or "Pushed.")
+        print("Pushed. GitHub Pages updates in a minute or two.")
+    except git_push.PushError as e:
+        sys.exit(f"!! Could not push.\n{e}")
+
+
 def cmd_research_pack(mock, ticker=None):
     if not ticker:
         sys.exit("Which ticker? e.g. python main.py research-pack NVDA")
@@ -391,6 +429,7 @@ COMMANDS = {
     "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
     "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
+    "publish": cmd_publish,
 }
 
 if __name__ == "__main__":
@@ -403,7 +442,10 @@ if __name__ == "__main__":
     p.add_argument("--rounds", type=int, choices=[1, 2], default=None, help="for debate: rebuttal rounds (default 1)")
     p.add_argument("--horizon", type=int, choices=[5, 20, 60], default=20, help="for insights: trading days")
     p.add_argument("--recalc", action="store_true", help="for insights: recompute outcomes from prices first")
-    p.add_argument("--demo", action="store_true", help="for insights: use the synthetic demo history")
+    p.add_argument("--demo", action="store_true", help="for insights/publish: synthetic or mock DEMO data")
+    p.add_argument("--push", action="store_true", help="for publish: commit + git push docs/track-record only")
+    p.add_argument("--auto", action="store_true", help="for publish: push only if PUBLISH_AUTO_PUSH=true (no prompt)")
+    p.add_argument("--yes", action="store_true", help="for publish --push: don't ask before pushing")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -418,6 +460,8 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "publish":
+            cmd_publish(args.mock, args.demo, args.push, args.auto, args.yes)
         elif args.command == "insights":
             cmd_insights(args.mock, args.horizon, args.recalc, args.demo)
         else:

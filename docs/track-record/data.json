@@ -1,0 +1,189 @@
+{
+ "meta": {
+  "title": "AI Trading Firm: live paper-trading track record",
+  "since": "2026-11-26",
+  "built_at_utc": "2026-11-29T14:58:34+00:00",
+  "built_at_perth": "29 Nov 2026 22:58 Perth",
+  "demo": false,
+  "notes_included": false,
+  "repo_url": null,
+  "data_sources": [
+   "Alpaca (IEX feed)",
+   "Yahoo Finance"
+  ],
+  "paper_trading": true
+ },
+ "kpis": {
+  "firm": {
+   "total_ret_%": 0.08,
+   "max_drawdown_%": 0.0,
+   "sharpe": null,
+   "days": 2
+  },
+  "spy": {
+   "total_ret_%": null,
+   "max_drawdown_%": null,
+   "sharpe": null,
+   "days": 1
+  },
+  "trades": 0,
+  "trades_judged": 0,
+  "hit_rate_pct": null
+ },
+ "curve": [
+  {
+   "date": "2026-11-27",
+   "firm": 100.0,
+   "spy": 100.0
+  }
+ ],
+ "monthly": [
+  {
+   "month": "2026-11",
+   "firm_pct": 0.0,
+   "spy_pct": 0.0,
+   "diff_pts": 0.0
+  }
+ ],
+ "scorecard": [
+  {
+   "group": "Research: all ideas",
+   "ideas": 5,
+   "scored": 3,
+   "avg_return_pct": 2.61,
+   "avg_alpha_pct": 0.91,
+   "hit_rate_pct": 33.0,
+   "judge": "too few to judge (3 scored)"
+  },
+  {
+   "group": "Research: conviction 2",
+   "ideas": 4,
+   "scored": 2,
+   "avg_return_pct": 3.38,
+   "avg_alpha_pct": 1.68,
+   "hit_rate_pct": 50.0,
+   "judge": "too few to judge (2 scored)"
+  },
+  {
+   "group": "Research: conviction 3",
+   "ideas": 1,
+   "scored": 1,
+   "avg_return_pct": 1.07,
+   "avg_alpha_pct": -0.62,
+   "hit_rate_pct": 0.0,
+   "judge": "too few to judge (1 scored)"
+  },
+  {
+   "group": "You: your own ideas",
+   "ideas": 1,
+   "scored": 1,
+   "avg_return_pct": 4.45,
+   "avg_alpha_pct": 2.75,
+   "hit_rate_pct": 100.0,
+   "judge": "too few to judge (1 scored)"
+  },
+  {
+   "group": "Risk: passed",
+   "ideas": 4,
+   "scored": 4,
+   "avg_return_pct": 3.07,
+   "avg_alpha_pct": 1.37,
+   "hit_rate_pct": 50.0,
+   "judge": "too few to judge (4 scored)"
+  },
+  {
+   "group": "Risk: rejected",
+   "ideas": 0,
+   "scored": 0,
+   "avg_return_pct": null,
+   "avg_alpha_pct": null,
+   "hit_rate_pct": null,
+   "judge": "too few to judge (0 scored)"
+  },
+  {
+   "group": "You: approved",
+   "ideas": 4,
+   "scored": 4,
+   "avg_return_pct": 3.07,
+   "avg_alpha_pct": 1.37,
+   "hit_rate_pct": 50.0,
+   "judge": "too few to judge (4 scored)"
+  },
+  {
+   "group": "You: rejected",
+   "ideas": 0,
+   "scored": 0,
+   "avg_return_pct": null,
+   "avg_alpha_pct": null,
+   "hit_rate_pct": null,
+   "judge": "too few to judge (0 scored)"
+  }
+ ],
+ "calibration": {
+  "verdict": "Collecting data (0/20).",
+  "n": 0,
+  "horizon_days": 20
+ },
+ "trades": [],
+ "scored_ideas": [
+  {
+   "date": "2026-11-26",
+   "ticker": "COST",
+   "action": "BUY",
+   "conviction": 3,
+   "agent": "Research agent",
+   "outcome": "order sent",
+   "days": 1,
+   "return_pct": 1.07,
+   "alpha_pct": -0.62
+  },
+  {
+   "date": "2026-11-26",
+   "ticker": "TSLA",
+   "action": "BUY",
+   "conviction": 2,
+   "agent": "Research agent",
+   "outcome": "order sent",
+   "days": 1,
+   "return_pct": 5.29,
+   "alpha_pct": 3.59
+  },
+  {
+   "date": "2026-11-26",
+   "ticker": "XOM",
+   "action": "BUY",
+   "conviction": 2,
+   "agent": "Research agent",
+   "outcome": "order sent",
+   "days": 1,
+   "return_pct": 1.46,
+   "alpha_pct": -0.23
+  },
+  {
+   "date": "2026-11-26",
+   "ticker": "FPS",
+   "action": "BUY",
+   "conviction": 3,
+   "agent": "Me (own idea)",
+   "outcome": "approved",
+   "days": 1,
+   "return_pct": 4.45,
+   "alpha_pct": 2.75
+  }
+ ],
+ "week": {
+  "since": "2026-11-22",
+  "firm_pct": null,
+  "spy_pct": null,
+  "trades": 0
+ },
+ "rules": [
+  "Max position size: 10% of the portfolio",
+  "Max 5% in a high-volatility stock",
+  "At most 8 open positions",
+  "Keep at least 20% in cash",
+  "Ideas below conviction 2 are rejected",
+  "Stop-loss: sell proposal at -8% from cost"
+ ],
+ "disclaimer": "Paper trading with simulated money: no real money is invested and no real orders are placed. This is a personal software project, not financial advice or a recommendation to buy or sell anything. Past performance does not predict future results. Prices and data from Alpaca (IEX feed) and Yahoo Finance; returns are estimates before taxes and fees."
+}

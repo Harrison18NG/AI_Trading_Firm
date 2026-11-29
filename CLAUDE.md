@@ -38,6 +38,11 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   map; verdicts only at n >= `MIN_N`=20), `analytics/coach.py` (my habits + tips, each with n and confidence),
   `analytics/demo.py` (seeded SYNTHETIC DEMO DATA, in memory only, used in mock mode). UI `ui/insights.py`;
   services `insights` / `compute_outcomes` / `export_insights`. numpy only (no scipy).
+- `publish/`: public track record for GitHub Pages. `track_record.py` builds docs/track-record (index.html, data.json,
+  share.png, weekly_post.md) from `services.track_record_inputs`; every public field is allow-listed in `facts()`:
+  never keys, IDs, raw AI output, $ amounts, or my notes/own theses unless PUBLISH_SHOW_NOTES. Mock is refused
+  (`PublishRefused`) unless --demo (synthetic `demo.track_record_inputs`, watermarked). `git_push.py` commits/pushes
+  ONLY docs/track-record, never a demo build.
 - `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
 - `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
   components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
@@ -48,7 +53,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 
