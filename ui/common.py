@@ -291,7 +291,7 @@ def page_intro(page, text, lesson_id=None):
     st.session_state["tutor_page_text"] = text
     if not beginner():
         return
-    with st.container(horizontal=True, vertical_alignment="center", gap="small"):
+    with st.container(horizontal=True, vertical_alignment="center", gap="small", key="page_intro"):
         st.markdown(f'<div class="intro"><b>What am I looking at?</b> {theme.esc(text)}</div>', unsafe_allow_html=True)
         lesson_link(lesson_id, label="Learn more")
 

@@ -18,7 +18,8 @@ MIN_SCORE = 0.6          # a pick must fit at least 60% of the (checked) playboo
 MIN_COVERAGE = 0.5       # and have data for at least half of the playbook weight
 EARNINGS_GUARD = 3       # trading days: no new pick right before earnings (the firm's earnings rule)
 COOLDOWN_DAYS = 5        # don't pick the same ticker again within this many days
-TELEGRAM_LIMIT = 4096    # characters per Telegram message (Bot API sendMessage)
+TELEGRAM_LIMIT = 4096     # characters per Telegram message (Bot API sendMessage)
+QUOTES_IN_MESSAGE = 3     # Telegram: quotes under the 3 strongest reasons only, the rest are one line each
 ETFS = {"SPY", "QQQ", "IWM", "DIA", "SOXL", "TQQQ", "SQQQ", "VTI", "VOO", "XLK", "XLF", "XLE", "XLV", "XLY",
         "XLP", "XLI", "XLU", "XLB", "XLRE", "XLC", "SMH", "SOXX", "ARKK", "GLD", "SLV", "TLT", "DRAM"}
 
@@ -284,18 +285,17 @@ def compose(result, style="full"):
     missed = [r for r in pick["rows"] if r["matched"] is False]
     subject = f"Daily pick {date}: {t} fits {pick['n_matched']} of {pick['n_checked']} patterns from your research"
     lines = [f"📈 <b>Daily pick · {_esc(t)}</b> · {_esc(date)}",
-             f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from {research} "
-             f"(<b>{pick['score']:.0%}</b> of the weight)", ""]
+             f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from {research}", ""]
     shown_rows = matched if style != "short" else sorted(matched, key=lambda r: -r["weight"])[:3]
-    quoted = set()
+    quoted, n_quotes = set(), 0
     for r in shown_rows:
         s = next((x for x in r["sources"] if x["quote"] not in quoted), r["sources"][0])
         repeat = s["quote"] in quoted
         quoted.add(s["quote"])
-        more = f" +{len(r['sources']) - 1}" if len(r["sources"]) > 1 else ""
         lines.append(f"✅ <b>{_esc(r['label'])}</b>: {_esc(r['shown'])}")
-        if style != "short" and not repeat:
-            lines.append(f"    <i>“{_esc(excerpt(r['id'], s['quote'], 110))}”</i> ({_esc(_short(s['title'], 44))}{more})")
+        if style != "short" and not repeat and n_quotes < QUOTES_IN_MESSAGE:   # the strongest reasons get a quote
+            n_quotes += 1
+            lines.append(f"    <i>“{_esc(excerpt(r['id'], s['quote'], 110))}”</i> ({_esc(_short(s['title'], 30))})")
     if style == "short" and len(matched) > len(shown_rows):
         lines.append(f"…and {len(matched) - len(shown_rows)} more")
     if missed and style != "short":
@@ -346,7 +346,7 @@ def _email_html(result, pick, near):
            f'<div style="background:#0aac23;width:{pct}%;height:8px;border-radius:99px"></div></div>')
     head += (f'<div style="font-size:30px;font-weight:800;margin-top:6px;letter-spacing:-.01em">{_esc(pick["ticker"])}</div>'
              f'<div style="color:#c9ced6;margin-top:2px">Fits <b style="color:#fff">{pick["n_matched"]} of '
-             f'{pick["n_checked"]}</b> patterns from your research · {pct}% of the weight</div>{bar}</div>')
+             f'{pick["n_checked"]}</b> patterns from your research · {pct}% weighted fit</div>{bar}</div>')
     rows = []
     matched_rows = sorted((r for r in pick["rows"] if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
     misses = [r for r in pick["rows"] if not r["matched"]]

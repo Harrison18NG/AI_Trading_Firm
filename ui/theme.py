@@ -147,8 +147,9 @@ h4, h5 { font-size: 0.92rem !important; font-weight: 600 !important; }
 .arg-str { display: grid; grid-template-columns: 78px 1fr; gap: 8px; align-items: center; color: var(--muted); font-size: 0.72rem; margin-top: 2px; }
 .arg-str .meter { margin: 0; height: 5px; }
 /* global header */
-.brand { font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; white-space: nowrap; }
-.brand span { color: var(--muted); font-weight: 500; font-size: 0.74rem; margin-left: 6px; }
+.brand { font-weight: 700; font-size: 0.95rem; letter-spacing: 0.02em; white-space: nowrap; display: flex;
+         flex-wrap: wrap; align-items: baseline; column-gap: 6px; }
+.brand span { color: var(--muted); font-weight: 500; font-size: 0.74rem; }
 .tape { overflow: hidden; white-space: nowrap; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border);
         background: var(--panel); margin: 4px 0 10px; font-family: var(--mono); font-size: 0.78rem; height: 28px; line-height: 28px;
         -webkit-mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); mask-image: linear-gradient(90deg, transparent, #000 3%, #000 97%, transparent); }

@@ -28,7 +28,29 @@ CSS = """
 .dp-miss { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: .86rem; }
 .dp-miss b { font-weight: 650; }
 .dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: nowrap; }
-@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; } .intro { display: none; } .tape { display: none; } .st-key-dp_run, .st-key-dp_run button { width: 100%; } }
+@media (max-width: 640px) {
+  .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 76px; height: 76px; } .dp-ticker { font-size: 2rem; }
+  .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; }
+  .dp-pills .pill { font-size: .78rem; }
+  /* the pick is the first screen: the global header becomes one slim row (brand + settings, then the chips),
+     the page intro and the ticker tape step aside, search stays on every other page */
+  .st-key-page_intro, .st-key-hdr_tape { display: none !important; }
+  .st-key-hdr_bar [data-testid="stHorizontalBlock"] { flex-direction: row !important; flex-wrap: wrap !important;
+                                                     gap: 4px 8px !important; align-items: center !important; }
+  .st-key-hdr_bar [data-testid="stColumn"] { width: auto !important; min-width: 0 !important; flex: 0 1 auto !important;
+                                             order: 3; }
+  .st-key-hdr_bar [data-testid="stColumn"]:has(.brand) { order: 1; }
+  .st-key-hdr_bar [data-testid="stColumn"]:has([data-testid="stPopover"]) { order: 2; margin-left: auto; }
+  .st-key-hdr_bar [data-testid="stColumn"]:has([data-testid="stSelectbox"]) { display: none !important; }
+  .st-key-hdr_bar [data-testid="stColumn"]:has(.chip) { order: 3; flex: 1 1 100% !important; }
+  /* the two actions: equal width, a 48 px target, space under the subtitle */
+  div:has(> .st-key-dp_run) { display: grid !important; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 12px;
+                              width: 100%; margin-top: 10px; }
+  div:has(> .st-key-dp_run) > div { width: 100% !important; }
+  div:has(> .st-key-dp_run) button { width: 100% !important; min-height: 48px; justify-content: center; }
+}
+@media (max-width: 380px) { div:has(> .st-key-dp_run) { grid-auto-flow: row; } }
+@media (max-height: 500px) and (orientation: landscape) { .st-key-page_intro, .st-key-hdr_tape { display: none !important; } }
 .dp-ring text { font-family: var(--mono); }
 .dp-fit { font-size: 1.02rem; line-height: 1.45; }
 .dp-fit b { color: var(--text); }
@@ -57,7 +79,7 @@ CSS = """
              background: linear-gradient(135deg, #2f74d0, #0aac23); font-size: 0.86rem; }
 .dp-tg-name { font-weight: 650; font-size: .9rem; line-height: 1.1; }
 .dp-tg-sub { color: #7f91a4; font-size: 0.86rem; }
-.dp-chat { padding: 12px 10px 14px; max-height: 520px; overflow-y: auto;
+.dp-chat { padding: 12px 10px 14px;
            background: radial-gradient(circle at 20% 10%, #1b2a3a 0, transparent 40%), radial-gradient(circle at 80% 70%, #182635 0, transparent 45%), #0e1621; }
 .dp-bubble { background: #182533; color: #e9eef3; border-radius: 14px 14px 14px 4px; padding: 9px 11px 6px;
              font-size: 0.86rem; line-height: 1.42; white-space: normal; word-wrap: break-word; }
@@ -151,8 +173,8 @@ def _ring(score, matched, checked, size=104, muted=False, bar=None):
             f'stroke-width="9" stroke-linecap="round" style="--dash:{dash:.1f};--circ:{c:.1f}" '
             f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
             + (_bar_tick(bar, r) if bar else '')
-            + f'<text x="50" y="55" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">{score:.0%}</text>'
-            f'<text x="50" y="71" text-anchor="middle" font-size="13" fill="var(--muted)">fit</text></svg>')
+            + f'<text x="50" y="55" text-anchor="middle" font-size="25" font-weight="800" fill="var(--text)">{matched}/{checked}</text>'
+            f'<text x="50" y="71" text-anchor="middle" font-size="12" fill="var(--muted)">patterns</text></svg>')
 
 
 def _tg_html(text):
@@ -297,11 +319,13 @@ def _hero(p, mock, status):
             sector = pick.get("sector")
             st.markdown(
                 f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}'
-                f'{" · MOCK" if mock else ""}</div><div class="dp-row">{_ring(pick["score"], pick["n_matched"], pick["n_checked"])}'
-                f'<div><div class="dp-ticker">{T.esc(pick["ticker"])}</div>'
+                f'{" · MOCK" if mock else ""}</div><div class="dp-ticker" style="margin-top:8px">{T.esc(pick["ticker"])}</div>'
                 f'<div class="dp-name">{T.esc(pick.get("name") or "")}{" · " + T.esc(sector) if sector else ""}</div>'
-                f'<div class="dp-fit" style="margin-top:8px">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> '
-                f'patterns from your research</div><div style="margin-top:8px">{pills}</div></div></div>'
+                f'<div class="dp-row">{_ring(pick["score"], pick["n_matched"], pick["n_checked"])}'
+                f'<div><div class="dp-fit">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> patterns from your '
+                f'research</div><div class="dp-name" title="Patterns that more of your documents share count more.">'
+                f'{pick["score"]:.0%} weighted fit: patterns more of your documents share count more</div>'
+                f'<div class="dp-pills" style="margin-top:8px">{pills}</div></div></div>'
                 f'{_pull_quote(pick["rows"])}{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
             with st.container(border=True):
                 head = (f"**Analyst proposes {act}** · conviction {prop.get('conviction', '?')}/5" if act in ("BUY", "SELL")
@@ -318,7 +342,7 @@ def _hero(p, mock, status):
                         c2.page_link(common.PAGES["Approvals"], label="Review in Approvals", icon=":material/task_alt:",
                                      width="stretch")
     with right:
-        st.markdown('<div class="dp-h" style="margin-top:0">What lands on your phone</div>', unsafe_allow_html=True)
+        st.markdown('<div class="dp-h" style="margin-top:14px">What lands on your phone</div>', unsafe_allow_html=True)
         style = st.segmented_control(
             "Message", ["full", "short"], default=status.get("style", "full"), key="dp_style",
             format_func={"full": "Full message", "short": "Short message"}.get, label_visibility="collapsed",
@@ -328,7 +352,7 @@ def _hero(p, mock, status):
         d = p.get("delivered") or {}
         sent = ", ".join(d.get("sent") or [])
         note = (f"Sent to {sent}" if sent else (d.get("skipped") or "Saved to the outbox")).rstrip(".")
-        st.markdown(f'<div class="dp-note">{T.esc(note)}. The outbox (reports/outbox) keeps a copy.</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="dp-note">{T.esc(note)}. A copy is saved in the outbox.</div>', unsafe_allow_html=True)
         for e in d.get("errors") or []:
             st.warning(e)
         if not mock and status["channels"]:
@@ -342,7 +366,7 @@ def _hero(p, mock, status):
 
 def _tabs(p, mock, status):
     pay = (p or {}).get("payload") or {}
-    t1, t2, t3, t4, t5 = st.tabs(["Runners-up", "Full analysis", "Email preview", "Playbook", "History & setup"])
+    t1, t2, t3, t4, t5 = st.tabs(["Runners-up", "Analysis", "Email", "Playbook", "Setup"])
     with t1:
         ranked = pay.get("ranked") or []
         if not ranked:
@@ -413,7 +437,7 @@ def _playbook():
     pats = pb.get("patterns", [])
     if pats:
         fig = charts.pattern_strength_chart(pats, len(docs), height=max(220, 30 * len(pats) + 40))
-        st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="dp_strength")
+        st.plotly_chart(fig, width="stretch", config={**charts.PLOT_CONFIG, "displayModeBar": False}, key="dp_strength")
     st.markdown("#### Patterns the agent checks every day")
     st.caption(f"Each needs at least {pb.get('min_docs', 2)} of your documents. Switch one off to stop using it.")
     for x in pats:

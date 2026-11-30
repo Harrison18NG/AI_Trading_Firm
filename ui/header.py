@@ -105,7 +105,7 @@ def _tape(mock):
 # ---- layout -------------------------------------------------------------------------------------
 def reserve():
     """Empty slots at the top of the page; filled by fill() after the page has run."""
-    return {"bar": st.container(), "tape": st.container()}
+    return {"bar": st.container(key="hdr_bar"), "tape": st.container(key="hdr_tape")}
 
 
 def fill(slots, mock):
