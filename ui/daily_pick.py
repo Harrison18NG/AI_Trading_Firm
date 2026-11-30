@@ -68,6 +68,18 @@ CSS = """
 .dp-note { color: var(--muted); font-size: 0.86rem; text-align: center; margin-top: 8px; }
 .dp-empty { text-align: center; padding: 26px 10px; }
 .dp-empty .big { font-size: 1.3rem; font-weight: 750; margin-bottom: 6px; }
+.dp-pull { margin: 14px 0 2px; padding: 12px 16px; border-radius: 12px; font-size: 1.02rem; line-height: 1.5; font-style: italic;
+           background: color-mix(in srgb, var(--up) 7%, var(--panel)); border: 1px solid color-mix(in srgb, var(--up) 22%, transparent);
+           animation: dp-rise 260ms 120ms cubic-bezier(.2,.7,.2,1) both; }
+.dp-pull span { display: block; margin-top: 6px; font-style: normal; font-size: .86rem; color: var(--muted); }
+.dp-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 16px; }
+.dp-step { display: flex; gap: 10px; align-items: flex-start; background: var(--panel2); border-radius: 12px; padding: 12px; }
+.dp-step-n { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 800;
+             background: var(--accent); color: var(--bg); }
+@media (max-width: 640px) { .dp-steps { grid-template-columns: 1fr; } }
+.dp-bubble { animation: dp-arrive 300ms 350ms cubic-bezier(.2,.7,.2,1) both; transform-origin: left bottom; }
+.dp-doc { animation: dp-arrive 300ms 650ms cubic-bezier(.2,.7,.2,1) both; transform-origin: left bottom; }
+@keyframes dp-arrive { from { opacity: 0; transform: translateY(10px) scale(.97); } to { opacity: 1; transform: none; } }
 .dp-arc { animation: dp-draw 300ms cubic-bezier(.2,.7,.2,1) both; }
 @keyframes dp-draw { from { stroke-dasharray: 0 var(--circ); } to { stroke-dasharray: var(--dash) var(--circ); } }
 .dp-item { animation: dp-rise 220ms cubic-bezier(.2,.7,.2,1) both; transition: background 150ms cubic-bezier(.2,.7,.2,1); }
@@ -75,7 +87,7 @@ CSS = """
 .dp-item:nth-child(4) { animation-delay: 120ms; } .dp-item:nth-child(n+5) { animation-delay: 160ms; }
 .dp-item:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
 @keyframes dp-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .dp-arc, .dp-item { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .dp-arc, .dp-item, .dp-pull, .dp-bubble, .dp-doc { animation: none; } }
 </style>
 """
 
@@ -94,6 +106,20 @@ def _bar_tick(bar, r):
 DOC_ICON = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" '
             'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 '
             '2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>')
+
+
+def _empty_html():
+    """First run: what the agent does, in three steps, before there is any pick."""
+    steps = [("Learns your research", "Finds the patterns that at least two of your documents share."),
+             ("Screens about 40 stocks", "Scores each one against those patterns, every morning."),
+             ("Sends you one pick", "With the reasons quoted from your documents and a full analysis.")]
+    cells = "".join(f'<div class="dp-step"><div class="dp-step-n">{i}</div><div><b>{T.esc(a)}</b>'
+                    f'<div class="dp-rule" style="margin:2px 0 0">{T.esc(b)}</div></div></div>'
+                    for i, (a, b) in enumerate(steps, 1))
+    return (f'<div class="dp-hero dp-empty-card"><div class="dp-eyebrow">Daily pick</div>'
+            f'<div style="font-size:1.5rem;font-weight:800;margin:6px 0 4px">No pick yet</div>'
+            f'<div class="dp-fit">Click <b>Find today\'s pick</b> to run it now. After that it runs every morning.</div>'
+            f'<div class="dp-steps">{cells}</div></div>')
 
 
 def _ring(score, matched, checked, size=104, muted=False, bar=None):
@@ -123,6 +149,16 @@ def _phone(msg, ticker, date):
             f'<div><div class="dp-tg-name">AI Trading Firm</div><div class="dp-tg-sub">bot</div></div></div>'
             f'<div class="dp-chat"><div class="dp-bubble">{_tg_html(msg)}<div class="dp-time">07:00 ✓✓</div></div>'
             f'{doc}</div></div></div>')
+
+
+def _pull_quote(rows):
+    """The strongest matched reason, in the owner's own words: the first thing that says 'this fits YOUR research'."""
+    best = sorted((r for r in rows if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
+    if not best:
+        return ""
+    r, src = best[0], best[0]["sources"][0]
+    return (f'<blockquote class="dp-pull">“{T.esc(dp.excerpt(r["id"], src["quote"], 150))}”'
+            f'<span>{T.esc(src["title"])} · your research</span></blockquote>')
 
 
 def _why_html(rows):
@@ -175,15 +211,18 @@ def page():
         with st.status("Finding today's pick...", expanded=False) as box:
             r = common.guard(svc.run_daily_pick, mock, False, True, box.write)
             box.update(label="Done" if r else "Failed", state="complete" if r else "error")
+        if r:
+            st.session_state["dp_toast"] = (f"Today's pick: {r['ticker']}, {r['score']:.0%} fit to your research."
+                                            if r["status"] == "picked" else "No stock fits your research well enough today.")
         st.rerun()
+    if t := st.session_state.pop("dp_toast", None):
+        st.toast(t, icon=":material/target:")
 
     today = common.quiet(svc.todays_pick, mock)
     history = common.quiet(svc.pick_history, mock, 30) or []
     p = today or (history[0] if history else None)
     if not p:
-        st.markdown('<div class="card dp-empty"><div class="big">No pick yet</div><div class="muted">Click '
-                    '<b>Find today\'s pick</b>: the agent screens the stock list against the patterns in your research '
-                    'and picks the one that fits best.</div></div>', unsafe_allow_html=True)
+        st.markdown(_empty_html(), unsafe_allow_html=True)
         _tabs(None, mock, status)
         return
     if not today:
@@ -223,7 +262,7 @@ def _hero(p, mock, status):
                 f'<div class="dp-name">{T.esc(pick.get("name") or "")}{" · " + T.esc(sector) if sector else ""}</div>'
                 f'<div class="dp-fit" style="margin-top:8px">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> '
                 f'patterns from your research</div><div style="margin-top:8px">{pills}</div></div></div>'
-                f'{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
+                f'{_pull_quote(pick["rows"])}{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
             with st.container(border=True):
                 head = (f"**Analyst proposes {act}** · conviction {prop.get('conviction', '?')}/5" if act in ("BUY", "SELL")
                         else "**The analyst would not trade it** (no proposal)")
@@ -341,7 +380,8 @@ def _playbook():
                   on_change=_toggle, args=(x["id"],))
         quotes = "".join(f'<div class="dp-quote" style="margin:4px 0"><i>“{T.esc(s["quote"])}”</i>'
                          f'<div class="dp-from">From <b>{T.esc(s["title"])}</b></div></div>' for s in x["sources"])
-        c2.markdown(f'<div><span class="dp-label">{T.esc(x["label"])}</span> <span class="dp-rule">· {T.esc(x["rule"])} · '
+        c2.markdown(f'<div class="dp-top"><span class="dp-label">{T.esc(x["label"])}</span>'
+                    f'<span class="dp-val">{x["weight"]} docs</span></div><div class="dp-rule">{T.esc(x["rule"][:1].upper() + x["rule"][1:])}'
                     f'{x["weight"]} documents</span></div>{quotes}', unsafe_allow_html=True)
     a, b = st.columns(2)
     with a:
