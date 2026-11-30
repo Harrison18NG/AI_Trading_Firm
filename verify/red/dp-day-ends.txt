@@ -1,0 +1,77 @@
+Property: dp-day-ends
+Seeded defect (services.py): _score_universe() lets one stock's data error escape: the whole day crashes instead of ending with no pick
+Command: python -m pytest -q tests/test_daily_pick.py::test_day_always_ends_even_when_all_data_fails
+Exit code: 1
+
+FAIL FAILED tests/test_daily_pick.py::test_day_always_ends_even_when_all_data_fails
+
+--- pytest output ---
+F                                                                        [100%]
+================================== FAILURES ===================================
+________________ test_day_always_ends_even_when_all_data_fails ________________
+
+tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-59/test_day_always_ends_even_when0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F79CADB230>
+
+    def test_day_always_ends_even_when_all_data_fails(tmp_path, monkeypatch):
+        """Liveness: with every stock's data failing, the day still ends, with 'no pick' and an outbox message."""
+        import config
+        import db
+        import delivery
+        import services as svc
+        from agents import analyst
+    
+        monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+        monkeypatch.setattr(config, "BASE_DIR", tmp_path)
+        monkeypatch.setattr(delivery, "OUTBOX", tmp_path / "outbox")
+        monkeypatch.setattr(pbk, "PLAYBOOK_JSON", tmp_path / "pb.json")
+        monkeypatch.setattr(pbk, "PLAYBOOK_MD", tmp_path / "pb.md")
+        monkeypatch.setattr(svc, "_pick_universe", lambda: ["AAA", "BBB"])
+    
+        def boom(*a, **k):
+            raise TimeoutError("data source down")
+    
+        monkeypatch.setattr(analyst, "gather", boom)
+>       r = svc.run_daily_pick(mock=True, date="2026-12-01")
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+tests\test_daily_pick.py:408: 
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+services.py:877: in run_daily_pick
+    scored = _score_universe(tickers, patterns, mock, progress)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+services.py:827: in _score_universe
+    for i, s in enumerate(pool.map(one, tickers), 1):
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\_base.py:672: in result_iterator
+    yield _result_or_cancel(fs.pop())
+          ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\_base.py:312: in _result_or_cancel
+    return fut.result(timeout)
+           ^^^^^^^^^^^^^^^^^^^
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\_base.py:447: in result
+    return self.__get_result()
+           ^^^^^^^^^^^^^^^^^^^
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\_base.py:396: in __get_result
+    raise self._exception
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\thread.py:86: in run
+    result = ctx.run(self.task)
+             ^^^^^^^^^^^^^^^^^^
+..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\thread.py:73: in run
+    return fn(*args, **kwargs)
+           ^^^^^^^^^^^^^^^^^^^
+services.py:817: in one
+    d = analyst.gather(t, mock)
+        ^^^^^^^^^^^^^^^^^^^^^^^
+_ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
+
+a = ('AAA', True), k = {}
+
+    def boom(*a, **k):
+>       raise TimeoutError("data source down")
+E       TimeoutError: data source down
+
+tests\test_daily_pick.py:405: TimeoutError
+=========================== short test summary info ===========================
+FAILED tests/test_daily_pick.py::test_day_always_ends_even_when_all_data_fails
+1 failed in 0.99s

@@ -1,0 +1,48 @@
+ts	id	event	commit	hash	note	result
+2026-11-30T04:24:16Z	dp-matched-iff-rule	add	7f7a05c	d9702635b3675360	A reason is shown as matched exactly when the ticker's own value meets the pattern's rule, and score = matched weight / checked weight in [0,1]	unchecked
+2026-11-30T04:24:16Z	dp-send-precondition	add	7f7a05c	7532364c0b902f6e	A channel receives the pick only when send is asked AND not mock AND the channel is set up; the outbox copy is always written	unchecked
+2026-11-30T04:24:16Z	dp-choose-best-eligible	add	7f7a05c	d9702635b3675360	There is a pick iff some stock is eligible (fit >= 60%, data for half the patterns, no earnings within 3 trading days, not picked in 5 days), and it is the eligible stock with the best (score, matches, name)	unchecked
+2026-11-30T04:24:17Z	dp-playbook-evidence	add	7f7a05c	40c6d4786413f3f4	Every playbook pattern is described by at least 2 documents, every quote is a verbatim sentence of its own document (AI answers included), and an excerpt is always part of its own quote	unchecked
+2026-11-30T04:24:17Z	dp-one-pick-per-day	add	7f7a05c	d8710f07151d36b0	At most one pick per date and mode (a re-run returns it), mock never sends, and a pick only ever creates a pending_risk idea (source playbook), never approving anything	unchecked
+2026-11-30T04:24:17Z	dp-day-ends	add	7f7a05c	d8710f07151d36b0	A daily run always ends with one pick or an explicit no pick message, even when every stock's data fails (assumes the data layer returns or raises within its timeout)	unchecked
+2026-11-30T04:24:17Z	dp-matched-iff-rule	run	7f7a05c	d9702635b3675360	exit 4, 0.5 s	broken
+2026-11-30T04:24:18Z	dp-send-precondition	run	7f7a05c	7532364c0b902f6e	exit 4, 0.4 s	broken
+2026-11-30T04:24:18Z	dp-choose-best-eligible	run	7f7a05c	d9702635b3675360	exit 4, 0.6 s	broken
+2026-11-30T04:24:19Z	dp-playbook-evidence	run	7f7a05c	40c6d4786413f3f4	exit 4, 0.5 s	broken
+2026-11-30T04:24:19Z	dp-one-pick-per-day	run	7f7a05c	d8710f07151d36b0	exit 4, 0.6 s	broken
+2026-11-30T04:24:20Z	dp-day-ends	run	7f7a05c	d8710f07151d36b0	exit 4, 0.6 s	broken
+2026-11-30T04:24:29Z	dp-matched-iff-rule	amend	7f7a05c	d9702635b3675360	was {"property":"A reason is shown as matched exactly when the ticker's own value meets the pattern's rule, and score = matched weight / checked weight in [0,1]","covers":"agents/daily_pick.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'exhaustively or planted or missing_data or check_ops'","level":"exhaustive"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:30Z	dp-send-precondition	amend	7f7a05c	7532364c0b902f6e	was {"property":"A channel receives the pick only when send is asked AND not mock AND the channel is set up; the outbox copy is always written","covers":"delivery.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'send_precondition_exhaustive or failing_channel'","level":"exhaustive"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:30Z	dp-choose-best-eligible	amend	7f7a05c	d9702635b3675360	was {"property":"There is a pick iff some stock is eligible (fit >= 60%, data for half the patterns, no earnings within 3 trading days, not picked in 5 days), and it is the eligible stock with the best (score, matches, name)","covers":"agents/daily_pick.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'choose'","level":"exhaustive"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:30Z	dp-playbook-evidence	amend	7f7a05c	40c6d4786413f3f4	was {"property":"Every playbook pattern is described by at least 2 documents, every quote is a verbatim sentence of its own document (AI answers included), and an excerpt is always part of its own quote","covers":"agents/playbook.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'two_documents or ai_answer or excerpt or deterministic'","level":"sampled"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:30Z	dp-one-pick-per-day	amend	7f7a05c	d8710f07151d36b0	was {"property":"At most one pick per date and mode (a re-run returns it), mock never sends, and a pick only ever creates a pending_risk idea (source playbook), never approving anything","covers":"services.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'end_to_end'","level":"sampled"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:31Z	dp-day-ends	amend	7f7a05c	d8710f07151d36b0	was {"property":"A daily run always ends with one pick or an explicit no pick message, even when every stock's data fails (assumes the data layer returns or raises within its timeout)","covers":"services.py","command":"python -m pytest -q tests/test_daily_pick.py -k 'always_ends'","level":"sampled"} evidence: command used shell quotes the runner passes through literally; same tests named explicitly	unchecked
+2026-11-30T04:24:31Z	dp-matched-iff-rule	run	7f7a05c	d9702635b3675360	exit 0, 0.4 s	holds
+2026-11-30T04:24:31Z	dp-send-precondition	run	7f7a05c	7532364c0b902f6e	exit 0, 0.6 s	holds
+2026-11-30T04:24:32Z	dp-choose-best-eligible	run	7f7a05c	d9702635b3675360	exit 0, 0.6 s	holds
+2026-11-30T04:24:32Z	dp-playbook-evidence	run	7f7a05c	40c6d4786413f3f4	exit 0, 0.6 s	holds
+2026-11-30T04:24:33Z	dp-one-pick-per-day	run	7f7a05c	d8710f07151d36b0	exit 0, 2.1 s	holds
+2026-11-30T04:24:35Z	dp-day-ends	run	7f7a05c	d8710f07151d36b0	exit 0, 1.6 s	holds
+2026-11-30T04:24:40Z	dp-matched-iff-rule	run	7f7a05c	d9702635b3675360	exit 0, 0.6 s	holds
+2026-11-30T04:24:40Z	dp-send-precondition	run	7f7a05c	7532364c0b902f6e	exit 0, 0.6 s	holds
+2026-11-30T04:24:41Z	dp-choose-best-eligible	run	7f7a05c	d9702635b3675360	exit 0, 0.5 s	holds
+2026-11-30T04:24:41Z	dp-playbook-evidence	run	7f7a05c	40c6d4786413f3f4	exit 0, 0.5 s	holds
+2026-11-30T04:24:42Z	dp-one-pick-per-day	run	7f7a05c	d8710f07151d36b0	exit 0, 2 s	holds
+2026-11-30T04:24:44Z	dp-day-ends	run	7f7a05c	d8710f07151d36b0	exit 0, 1.4 s	holds
+2026-11-30T04:25:25Z	dp-matched-iff-rule	run	7f7a05c	d9702635b3675360	exit 0, 0.6 s	holds
+2026-11-30T04:25:26Z	dp-send-precondition	run	7f7a05c	7532364c0b902f6e	exit 0, 0.6 s	holds
+2026-11-30T04:25:26Z	dp-choose-best-eligible	run	7f7a05c	d9702635b3675360	exit 0, 0.5 s	holds
+2026-11-30T04:25:27Z	dp-playbook-evidence	run	7f7a05c	40c6d4786413f3f4	exit 0, 0.5 s	holds
+2026-11-30T04:25:27Z	dp-one-pick-per-day	run	7f7a05c	d8710f07151d36b0	exit 0, 2 s	holds
+2026-11-30T04:25:29Z	dp-day-ends	run	7f7a05c	d8710f07151d36b0	exit 0, 1.5 s	holds
+2026-11-30T04:25:48Z	dp-playbook-evidence	amend	7f7a05c	8a69079e7998e5c9	was {"property":"Every playbook pattern is described by at least 2 documents, every quote is a verbatim sentence of its own document (AI answers included), and an excerpt is always part of its own quote","covers":"agents/playbook.py","command":"python -m pytest -q tests/test_daily_pick.py::test_patterns_need_two_documents_and_quotes_are_verbatim tests/test_daily_pick.py::test_ai_answer_is_validated_by_code tests/test_daily_pick.py::test_excerpt_is_part_of_its_own_quote_and_about_its_signal tests/test_daily_pick.py::test_extraction_is_deterministic","level":"sampled"} evidence: covers was recorded with only the first path; the AI validator (playbook_ai.validate) is part of this property and tested by test_ai_answer_is_validated_by_code	unchecked
+2026-11-30T04:25:48Z	dp-playbook-evidence	run	7f7a05c	8a69079e7998e5c9	exit 0, 0.5 s	holds
+2026-11-30T04:25:49Z	waived-agents-performance-py	waive	7f7a05c		Only adds 'playbook' to the scorecard's list of idea sources (a label); no new logic. Scoring itself is unchanged.	waived
+2026-11-30T04:25:49Z	waived-analytics-calibration-py	waive	7f7a05c		Only adds a 'Daily pick' entry to the SOURCES map (a label); the statistics are unchanged.	waived
+2026-11-30T04:25:49Z	waived-analytics-ask-py	waive	7f7a05c		Adds daily_picks to the mode-filtered TEMP views, the same one-line pattern as every other table; mode isolation is covered by tests/test_ask.py.	waived
+2026-11-30T04:25:50Z	waived-app-py	waive	7f7a05c		Navigation wiring only (one st.Page line).	waived
+2026-11-30T04:25:50Z	waived-main-py	waive	7f7a05c		CLI glue: parses flags and prints what services return; the logic lives in services/agents and is covered there.	waived
+2026-11-30T04:25:50Z	waived-config-py	waive	7f7a05c		Reads delivery settings from .env (no logic beyond defaults); the send precondition that uses them is covered by dp-send-precondition.	waived
+2026-11-30T04:25:51Z	waived-db-py	waive	7f7a05c		Schema only: the daily_picks table definition.	waived
+2026-11-30T04:25:51Z	waived-ui-charts-py	waive	7f7a05c		Chart layout (two Plotly figures); no rules to state.	waived
+2026-11-30T04:25:51Z	waived-ui-daily-pick-py	waive	7f7a05c		Display only: renders the stored pick, the reasons and previews. The rules it shows are covered by dp-matched-iff-rule and dp-choose-best-eligible.	waived

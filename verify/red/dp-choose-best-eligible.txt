@@ -1,0 +1,45 @@
+Property: dp-choose-best-eligible
+Seeded defect (agents/daily_pick.py): choose() drops the earnings rule: a stock reporting within 3 trading days can be picked
+Command: python -m pytest -q tests/test_daily_pick.py::test_choose_postcondition_exhaustive tests/test_daily_pick.py::test_choose_highest_then_ties_then_name tests/test_daily_pick.py::test_no_forced_pick_when_nothing_clears_the_bar tests/test_daily_pick.py::test_exclusions_earnings_cooldown_coverage_errors
+Exit code: 1
+
+FAIL FAILED tests/test_daily_pick.py::test_choose_postcondition_exhaustive - Asser...
+FAIL FAILED tests/test_daily_pick.py::test_exclusions_earnings_cooldown_coverage_errors
+
+--- pytest output ---
+F..F                                                                     [100%]
+================================== FAILURES ===================================
+____________________ test_choose_postcondition_exhaustive _____________________
+
+    def test_choose_postcondition_exhaustive():
+        """Every combination of 3 tickers x score {0.5, 0.6, 0.7} x earnings soon x picked recently (12^3 = 1,728 states):
+        there is a pick iff some ticker is eligible, and the pick is the eligible one with the best (score, matches, name)."""
+        tickers = ("AAA", "BBB", "CCC")
+        options = list(itertools.product((0.5, 0.6, 0.7), (False, True), (False, True)))
+        states = 0
+        for combo in itertools.product(options, repeat=3):
+            scored = [_s(t, sc, 3, earnings_soon=e) for t, (sc, e, _) in zip(tickers, combo)]
+            recent = {t for t, (_, _, r) in zip(tickers, combo) if r}
+            pick, ranked = dp.choose(scored, recent)
+            eligible = [s for s in scored if s["score"] >= dp.MIN_SCORE and not s["earnings_soon"] and s["ticker"] not in recent]
+            if not eligible:
+>               assert pick is None
+E               AssertionError: assert {'ticker': 'CCC', 'score': 0.6, 'n_matched': 3, 'n_checked': 4, ...} is None
+
+tests\test_daily_pick.py:380: AssertionError
+______________ test_exclusions_earnings_cooldown_coverage_errors ______________
+
+    def test_exclusions_earnings_cooldown_coverage_errors():
+        pick, ranked = dp.choose([_s("ERN", 0.95, earnings_soon=True), _s("OLD", 0.9), _s("THIN", 0.85, cov=0.3),
+                                  _s("ERR", 0.99, error="boom"), _s("OK", 0.7)], recent={"OLD"})
+>       assert pick["ticker"] == "OK"
+E       AssertionError: assert 'ERN' == 'OK'
+E         
+E         - OK
+E         + ERN
+
+tests\test_daily_pick.py:175: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_daily_pick.py::test_choose_postcondition_exhaustive - Asser...
+FAILED tests/test_daily_pick.py::test_exclusions_earnings_cooldown_coverage_errors
+2 failed, 2 passed in 0.18s

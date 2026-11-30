@@ -1,0 +1,28 @@
+Property: dp-matched-iff-rule
+Seeded defect (agents/daily_pick.py): check() treats 'above' as 'at or above' (gt -> ge): a value exactly at the threshold is shown as matched
+Command: python -m pytest -q tests/test_daily_pick.py::test_every_matched_reason_satisfies_its_rule_exhaustively tests/test_daily_pick.py::test_planted_ticker_matches_exactly_the_known_rules tests/test_daily_pick.py::test_missing_data_is_not_a_miss tests/test_daily_pick.py::test_check_ops
+Exit code: 1
+
+FAIL FAILED tests/test_daily_pick.py::test_every_matched_reason_satisfies_its_rule_exhaustively
+
+--- pytest output ---
+F...                                                                     [100%]
+================================== FAILURES ===================================
+__________ test_every_matched_reason_satisfies_its_rule_exhaustively __________
+
+    def test_every_matched_reason_satisfies_its_rule_exhaustively():
+        """For every combination of values around each threshold, 'matched' is True exactly when the rule holds."""
+        pats = pbk.extract_playbook(docs())["patterns"]
+        grid = {"vs200": (-0.1, 0.0, 0.1), "rev": (0.119, 0.12, 0.121), "roe": (0.199, 0.2, 0.201)}
+        for vs200, rev, roe in itertools.product(*grid.values()):
+            s = dp.score(ticker(vs200=vs200, rev=rev, roe=roe), pats)
+            want = {"above_200d": vs200 > 0, "revenue_growth": rev * 100 >= 12 - 1e-9, "high_roe": roe * 100 >= 20 - 1e-9}
+            for r in s["rows"]:
+>               assert r["matched"] is want[r["id"]], (vs200, rev, roe, r)
+E               AssertionError: (0.0, 0.119, 0.199, {'id': 'above_200d', 'label': 'Above the 200-day average', 'rule': 'price above its 200-day moving average', 'weight': 2, ...})
+E               assert True is False
+
+tests\test_daily_pick.py:129: AssertionError
+=========================== short test summary info ===========================
+FAILED tests/test_daily_pick.py::test_every_matched_reason_satisfies_its_rule_exhaustively
+1 failed, 3 passed in 0.18s
