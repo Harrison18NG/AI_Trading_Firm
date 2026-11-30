@@ -315,7 +315,8 @@ def test_ai_answer_is_validated_by_code():
     pb, report = playbook_ai.validate(raw, docs())
     assert [p["id"] for p in pb["patterns"]] == ["above_200d"]
     assert [p["id"] for p in pb["single_doc"]] == ["high_roe"] and pb["single_doc"][0]["threshold"] == 15.0
-    assert report == {"unknown_signal": 1, "unknown_doc": 1, "quote_not_found": 1, "threshold_reset": 1}
+    assert report == {"unknown_signal": 1, "unknown_doc": 1, "quote_not_found": 1, "quote_off_topic": 0,
+                      "threshold_reset": 1}
     assert [n["idea"] for n in pb["not_checkable"]] == ["A durable moat"]
 
 
@@ -409,3 +410,131 @@ def test_day_always_ends_even_when_all_data_fails(tmp_path, monkeypatch):
     assert r["status"] == "no_pick" and r["idea_id"] is None
     assert all(x["why_not"] == "data unavailable" for x in r["payload"]["ranked"])
     assert (tmp_path / "outbox").exists() and list((tmp_path / "outbox").iterdir())
+
+
+def test_ai_quote_must_be_about_its_signal_and_ideas_must_be_in_the_doc():
+    raw = {"signals": [{"id": "high_roe", "docs": [
+        {"doc": "b.md", "quote": "Price above the 200-day moving average."},           # real, but not about ROE
+        {"doc": "a.md", "quote": "We only buy above the 200-day moving average."}]}],  # real, not about ROE
+        "not_checkable": [{"doc": "a.md", "idea": "A durable moat"}, {"doc": "a.md", "idea": "Invented idea"}]}
+    pb, report = playbook_ai.validate(raw, docs())
+    assert pb["patterns"] == [] and pb["single_doc"] == [] and report["quote_off_topic"] == 2
+    assert [n["idea"] for n in pb["not_checkable"]] == ["A durable moat"]
+
+
+def test_negated_mentions_and_neighbouring_numbers_are_ignored():
+    a = pbk.Doc("a.md", "A", "Price above the 200-day moving average.")
+    b = pbk.Doc("b.md", "B", "The 200-day moving average is useless; ignore it.")
+    assert pbk.extract_playbook([a, b])["patterns"] == []          # a rejection is not support
+    c = "Operating margin 8% and revenue growth of at least 20%."
+    assert pbk.stated_threshold(pbk.BY_ID["revenue_growth"], c) == 20.0
+    assert pbk.stated_threshold(pbk.BY_ID["revenue_growth"], "Revenue growth below 5% is a red flag.") is None
+    d = pbk.Doc("d.md", "D", "\n".join(["1. RSI between 30 and 50", "2. Great brand", "- Insiders buying"]))
+    assert [n["idea"] for n in pbk.extract_playbook([d])["not_checkable"]] == ["Great brand"]
+
+
+def test_telegram_cut_never_breaks_html():
+    lines = ["<b>head</b>"] + [f"✅ <b>reason {i}</b>: " + "x" * 300 for i in range(30)] + ["<i>disclaimer</i>"]
+    t = dp._fit_telegram(lines)
+    assert len(t) <= dp.TELEGRAM_LIMIT and t.count("<b>") == t.count("</b>") and t.endswith("<i>disclaimer</i>")
+
+
+# --------------------------------------------------------------------------
+# Round 1 review fixes, through services (temporary database, mock data, fake transport)
+# --------------------------------------------------------------------------
+@pytest.fixture
+def day(tmp_path, monkeypatch):
+    import config
+    import db
+    import delivery
+    import services as svc
+
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(delivery, "OUTBOX", tmp_path / "outbox")
+    monkeypatch.setattr(pbk, "PLAYBOOK_JSON", tmp_path / "pb.json")
+    monkeypatch.setattr(pbk, "PLAYBOOK_MD", tmp_path / "pb.md")
+    monkeypatch.setattr(pbk, "DOCS_DIR", tmp_path / "docs")
+    (tmp_path / "docs").mkdir()
+    monkeypatch.setattr(svc, "_pick_universe", lambda: ["AAPL", "MSFT", "NVDA", "JPM", "XOM", "GOOG", "WFC"])
+    settings = {**SETTINGS, "auto_send": True, "universe": [], "style": "full"}
+    monkeypatch.setattr(config, "delivery_settings", lambda: settings)
+    return svc, db, tmp_path
+
+
+def test_pick_again_on_the_same_stock_reuses_its_analysis_and_idea(day):
+    svc, db, _ = day
+    calls = []
+    real = svc.run_analyst
+    svc_run = lambda *a, **k: (calls.append(a[0]), real(*a, **k))[1]   # noqa: E731
+    import services
+    services.run_analyst = svc_run
+    try:
+        a = svc.run_daily_pick(mock=True, date="2026-12-02")
+        b = svc.run_daily_pick(mock=True, force=True, date="2026-12-02")
+    finally:
+        services.run_analyst = real
+    assert a["ticker"] == b["ticker"] and len(calls) == 1                 # one analysis, not two
+    n = db.connect().execute("SELECT COUNT(*) FROM ideas WHERE source='playbook'").fetchone()[0]
+    assert n == (1 if a["idea_id"] else 0) and b["idea_id"] == a["idea_id"]
+
+
+def test_new_research_documents_relearn_the_playbook(day):
+    svc, _, tmp = day
+    first = svc.get_playbook()
+    assert all(d["sample"] for d in first["docs"])
+    (tmp / "docs" / "mine.md").write_text(DOC_A, encoding="utf-8")
+    (tmp / "docs" / "mine2.md").write_text(DOC_B, encoding="utf-8")
+    second = svc.get_playbook()
+    assert [d["doc"] for d in second["docs"]] == ["mine.md", "mine2.md"]
+    assert {p["id"] for p in second["patterns"]} == {"above_200d", "revenue_growth"}
+    assert svc.get_playbook()["fingerprint"] == second["fingerprint"]   # unchanged docs: no re-learn
+
+
+def test_a_failed_channel_is_retried_once_on_the_next_run(day):
+    svc, _, _ = day
+
+    class Flaky(FakeTransport):
+        fail_once = True
+
+        def email(self, cfg, msg):
+            self.calls.append(("email", cfg["to"], msg["Subject"]))
+            if Flaky.fail_once:
+                Flaky.fail_once = False
+                raise RuntimeError("smtp down")
+
+    t = Flaky()
+    # a pick made in mock mode, then treated as a paper pick: the first send fails on email,
+    # and the next same-day run sends only what is missing (a real paper run would need API keys)
+    r = svc.run_daily_pick(mock=True, date="2026-12-02")
+    db_mod = __import__("db")
+    db_mod.connect().execute("UPDATE daily_picks SET mock=0 WHERE id=?", (r["id"],)).connection.commit()
+    out1 = svc.send_pick(r["id"], transport=t)
+    assert out1["sent"] == ["telegram"] and out1["errors"]
+    t.calls.clear()
+    again = svc.run_daily_pick(mock=False, send=True, transport=t, date="2026-12-02")
+    assert again["reused"] and [c[0] for c in t.calls] == ["email"]            # only the missing channel
+    assert sorted(again["delivered"]["sent"]) == ["email", "telegram"]
+    t.calls.clear()
+    svc.run_daily_pick(mock=False, send=True, transport=t, date="2026-12-02")
+    assert t.calls == []                                                         # nothing sent twice
+
+
+def test_a_settings_typo_does_not_crash_the_day():
+    import config
+
+    assert config._port("abc") == 465 and config._port("587") == 587 and config._port("99999") == 465
+
+
+def test_no_new_trading_day_means_no_new_pick(day, monkeypatch):
+    svc, db, _ = day
+    from agents import analyst
+
+    real = analyst.gather
+    monkeypatch.setattr(analyst, "gather", lambda t, mock=False: {**real(t, mock), "as_of": "2026-11-27"})
+    first = svc.run_daily_pick(mock=True, date="2026-11-28")          # Saturday in Perth: Friday's closes
+    sunday = svc.run_daily_pick(mock=True, date="2026-11-29")         # still Friday's closes
+    assert first["status"] in ("picked", "no_pick") and sunday["status"] == "skipped"
+    assert sunday["idea_id"] is None and "No new US trading day" in sunday["payload"]["skip_reason"]
+    ideas = db.connect().execute("SELECT COUNT(*) FROM ideas WHERE source='playbook'").fetchone()[0]
+    assert ideas == (1 if first["idea_id"] else 0)

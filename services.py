@@ -721,6 +721,7 @@ def learn_playbook():
 
     docs, skipped = pbk.load_docs()
     new = pbk.extract_playbook(docs)
+    new["fingerprint"] = pbk.fingerprint(docs)
     old = pbk.load()
     off = {p["id"] for p in (old or {}).get("patterns", []) if not p.get("enabled", True)}
     for p in new["patterns"]:
@@ -753,7 +754,13 @@ def learn_playbook_ai(mock=False, max_cost=PLAYBOOK_AI_CAP, call=None):
         if est["cost"] > max_cost:
             raise ValueError(f"Estimated US${est['cost']:.2f} is above the US${max_cost:.2f} cap. "
                              "Remove some documents or raise the cap.")
-    new, report, usage = playbook_ai.refine(docs, mock, call)
+    try:
+        new, report, usage = playbook_ai.refine(docs, mock, call)
+    except Exception as e:   # F7: a bad AI reply still costs money: log the run before giving up
+        db.log_run(db.connect(), "playbook", None if mock else config.agent_model("research"), mock, {},
+                   json.dumps({"error": f"{type(e).__name__}: {e}"[:300], "usage": {"cost": est["cost"]}}))
+        raise ValueError(f"The AI's answer could not be used ({type(e).__name__}). Nothing was changed.") from e
+    new["fingerprint"] = pbk.fingerprint(docs)
     old = pbk.load()
     off = {p["id"] for p in (old or {}).get("patterns", []) if not p.get("enabled", True)}
     for p in new["patterns"]:
@@ -766,9 +773,15 @@ def learn_playbook_ai(mock=False, max_cost=PLAYBOOK_AI_CAP, call=None):
 
 
 def get_playbook():
+    """The saved playbook, re-learned (free, code) whenever the research documents changed since it was learned,
+    so dropping your own files into research_docs/ is all it takes. Pattern on/off choices are kept."""
     from agents import playbook as pbk
 
-    return pbk.load() or learn_playbook()
+    pb = pbk.load()
+    docs, _ = pbk.load_docs()
+    if not pb or pb.get("fingerprint") != pbk.fingerprint(docs):
+        return learn_playbook()
+    return pb
 
 
 def set_pattern(pattern_id, enabled):
@@ -819,6 +832,7 @@ def _score_universe(tickers, patterns, mock, progress=None):
             s = dp.score(d, patterns)
             s["earnings_soon"] = dp.earnings_soon(d)
             s["last_close"] = (d.get("stock") or {}).get("last_close")
+            s["as_of"] = str(d.get("as_of") or "")[:10] or None
             prof = ((d.get("fundamentals") or {}).get("profile")) or {}
             s["name"], s["sector"] = prof.get("name"), prof.get("sector")
             return s
@@ -863,15 +877,20 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
     pending_risk idea if the Analyst proposes a BUY (it still needs Risk and your approval), compose the message and
     deliver it (outbox always; Telegram/email only when send=True, not mock, and set up).
     One pick per day: a second run the same day returns the first, unless force=True. Returns the daily_picks row."""
+    import delivery
     from agents import daily_pick as dp
     from agents import debate
     from agents import playbook as pbk
 
     date = date or local_date()
-    if not force:
-        existing = todays_pick(mock, date)
-        if existing:
-            return {**existing, "reused": True}
+    settings = config.delivery_settings()          # F5: read (and validate) before anything costs money
+    existing = todays_pick(mock, date)
+    if existing and not force:
+        missing = [c for c in delivery.configured(settings) if c not in (existing["delivered"] or {}).get("sent", [])]
+        if send and not mock and missing and existing["status"] != "skipped":
+            send_pick(existing["id"], transport, channels=missing)    # F4: retry what didn't go out yet
+            existing = todays_pick(mock, date)
+        return {**existing, "reused": True}
     require_keys(mock)
     say = progress or (lambda m: None)
     pb = get_playbook()
@@ -884,12 +903,26 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
     recent = {r[0] for r in conn.execute("SELECT ticker FROM daily_picks WHERE mock=? AND status='picked' AND "
                                          "pick_date >= ? AND pick_date < ?", (int(mock), since, date))}
     pick, ranked = dp.choose(scored, recent)
-    result = {"date": date, "pick": pick, "playbook": {"hash": _playbook_hash(pb), "n": len(patterns),
-                                                      "docs": pb.get("docs", [])},
+    # F8: no new US session since the last pick (weekends, holidays): don't re-pick on the same closes
+    market_day = max((s["as_of"] for s in scored if s.get("as_of")), default=None)
+    last = conn.execute("SELECT payload FROM daily_picks WHERE mock=? AND pick_date < ? AND status != 'skipped' "
+                        "ORDER BY pick_date DESC, id DESC LIMIT 1", (int(mock), date)).fetchone()
+    last_day = json.loads(last[0] or "{}").get("market_day") if last else None
+    skip_reason = None
+    if market_day and last_day and market_day <= last_day and not force:
+        skip_reason = f"No new US trading day since the last pick (market data as of {market_day})."
+        pick = None
+    result = {"date": date, "pick": pick, "market_day": market_day, "skip_reason": skip_reason,
+              "playbook": {"hash": _playbook_hash(pb), "n": len(patterns), "docs": pb.get("docs", [])},
               "ranked": [{k: s.get(k) for k in ("ticker", "score", "n_matched", "n_checked", "coverage", "eligible",
                                                  "why_not", "error")} for s in ranked]}
     run_id = idea_id = None
-    if pick:
+    same = existing if (existing and pick and existing.get("ticker") == pick["ticker"]) else None
+    if same:   # F1: picking again lands on the same stock: reuse its analysis and idea (no second call, no duplicate)
+        prev = same["payload"]
+        run_id, idea_id = same["analyst_run_id"], same["idea_id"]
+        result.update({k: prev.get(k) for k in ("note", "proposal", "verdict", "as_of")})
+    elif pick:
         say(f"Writing the full analysis of {pick['ticker']}...")
         fits = "; ".join(f"{r['label']} ({r['shown']})" for r in pick["rows"] if r["matched"])
         misses = "; ".join(f"{r['label']} ({r['shown']})" for r in pick["rows"] if r["matched"] is False) or "none"
@@ -907,29 +940,39 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
                 (run_id, db.now_utc(), pick["ticker"], int(prop.get("conviction") or 3), pick.get("last_close"),
                  prop.get("thesis") or f"Daily pick: fits {pick['n_matched']} research patterns.",
                  json.dumps(prop.get("evidence") or []), prop.get("risks") or "")).lastrowid
-            conn.commit()
     result["idea_id"] = idea_id
-    message = dp.compose(result, config.delivery_settings()["style"])
-    result["message"] = {k: message[k] for k in ("subject", "telegram", "plain", "html")}
-    delivered = deliver_message(message, send, mock, transport)
+    status = "skipped" if skip_reason else ("picked" if pick else "no_pick")
+    # F5: the day's row is written in the same transaction as its idea, BEFORE delivery, so nothing can leave an
+    # idea without its row (and a re-run reuses the row instead of paying for another analysis)
     cur = conn.execute(
         "INSERT INTO daily_picks (created_at, pick_date, mock, status, ticker, score, n_matched, n_checked, playbook_hash, "
-        "analyst_run_id, idea_id, delivered, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (db.now_utc(), date, int(mock), "picked" if pick else "no_pick", pick and pick["ticker"],
-         pick and pick["score"], pick and pick["n_matched"], pick and pick["n_checked"], result["playbook"]["hash"],
-         run_id, idea_id, json.dumps(delivered), json.dumps(result, default=str)))
+        "analyst_run_id, idea_id, delivered, payload) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '{}', ?)",
+        (db.now_utc(), date, int(mock), status, pick and pick["ticker"], pick and pick["score"],
+         pick and pick["n_matched"], pick and pick["n_checked"], result["playbook"]["hash"], run_id, idea_id,
+         json.dumps(result, default=str)))
+    pick_id = cur.lastrowid
     conn.commit()
-    return _pick_row(conn.execute("SELECT * FROM daily_picks WHERE id=?", (cur.lastrowid,)).fetchone())
+    try:
+        message = dp.compose(result, settings["style"])
+        result["message"] = {k: message[k] for k in ("subject", "telegram", "plain", "html")}
+        delivered = deliver_message(message, send and not skip_reason, mock, transport, settings)
+    except Exception as e:   # a delivery problem never loses the pick
+        delivered = {"outbox": [], "sent": [], "errors": [f"message: {type(e).__name__}: {e}"[:300]], "skipped": None}
+    conn.execute("UPDATE daily_picks SET delivered=?, payload=? WHERE id=?",
+                 (json.dumps(delivered), json.dumps(result, default=str), pick_id))
+    conn.commit()
+    return _pick_row(conn.execute("SELECT * FROM daily_picks WHERE id=?", (pick_id,)).fetchone())
 
 
-def deliver_message(message, send=False, mock=False, transport=None):
+def deliver_message(message, send=False, mock=False, transport=None, settings=None, channels=None):
     import delivery
 
-    return delivery.deliver(message, config.delivery_settings(), send=send, mock=mock, transport=transport)
+    return delivery.deliver(message, settings or config.delivery_settings(), send=send, mock=mock, transport=transport,
+                            only=channels)
 
 
-def send_pick(pick_id, transport=None):
-    """'Send now' for a stored pick (paper mode, channels set up). Records what was sent."""
+def send_pick(pick_id, transport=None, channels=None):
+    """'Send now' for a stored pick (paper mode, channels set up), or only the channels named. Records what was sent."""
     from agents import daily_pick as dp
 
     conn = db.connect()
@@ -938,7 +981,7 @@ def send_pick(pick_id, transport=None):
         raise ValueError(f"No daily pick #{pick_id}.")
     p = _pick_row(row)
     message = dp.compose(p["payload"], config.delivery_settings()["style"])
-    out = deliver_message(message, send=True, mock=bool(p["mock"]), transport=transport)
+    out = deliver_message(message, send=True, mock=bool(p["mock"]), transport=transport, channels=channels)
     sent = sorted(set((p["delivered"] or {}).get("sent", [])) | set(out["sent"]))
     out = {**out, "sent": sent}
     conn.execute("UPDATE daily_picks SET delivered=? WHERE id=?", (json.dumps(out), pick_id))

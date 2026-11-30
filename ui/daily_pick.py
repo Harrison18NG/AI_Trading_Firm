@@ -219,7 +219,7 @@ def page():
                       help="Screens the stock list against your playbook and writes the analysis "
                            + ("(mock: free)." if mock else "(about US$0.04 for the analysis).")):
         with st.status("Finding today's pick...", expanded=False) as box:
-            r = common.guard(svc.run_daily_pick, mock, False, True, box.write)
+            r = common.guard(svc.run_daily_pick, mock, False, False, box.write)   # today's pick if it exists
             box.update(label="Done" if r else "Failed", state="complete" if r else "error")
         if r:
             st.session_state["dp_toast"] = (f"Today's pick: {r['ticker']}, {r['score']:.0%} fit to your research."
@@ -229,6 +229,17 @@ def page():
         st.toast(t, icon=":material/target:")
 
     today = common.quiet(svc.todays_pick, mock)
+    if today:   # picking again is a separate, confirmed action (one pick per day is the rule)
+        with actions.popover("Pick again", icon=":material/refresh:"):
+            st.markdown("Run today's screen again, e.g. after you changed the playbook. If it lands on the same "
+                        "stock, its analysis and idea are reused." + ("" if mock else " A new stock costs about US$0.04."))
+            if st.button("Yes, pick again", key="dp_force"):
+                with st.spinner("Finding today's pick again..."):
+                    r = common.guard(svc.run_daily_pick, mock, False, True)
+                if r:
+                    st.session_state["dp_toast"] = (f"Picked again: {r['ticker']}, {r['score']:.0%} fit."
+                                                    if r["status"] == "picked" else "No stock fits well enough.")
+                st.rerun()
     history = common.quiet(svc.pick_history, mock, 30) or []
     p = today or (history[0] if history else None)
     if not p:
@@ -250,7 +261,13 @@ def _hero(p, mock, status):
     pick, msg = pay.get("pick"), pay.get("message") or {}
     left, right = st.columns([1.55, 1], gap="large")
     with left:
-        if not pick:
+        if pay.get("skip_reason"):   # weekend / holiday: no new closes since the last pick
+            st.markdown(f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}</div>'
+                        f'<div style="font-size:1.8rem;font-weight:800;letter-spacing:-.01em;margin-top:6px">'
+                        f'No new trading day</div><div class="dp-fit" style="margin-top:8px">'
+                        f'{T.esc(pay["skip_reason"])} The last pick stands; nothing was sent.</div></div>',
+                        unsafe_allow_html=True)
+        elif not pick:
             best = next((r for r in pay.get("ranked", []) if not r.get("error")), None)
             closest = (f"<b>{T.esc(best['ticker'])}</b> at {best['score']:.0%} vs the {dp.MIN_SCORE:.0%} bar"
                        if best else "—")

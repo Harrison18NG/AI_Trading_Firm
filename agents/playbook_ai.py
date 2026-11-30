@@ -71,7 +71,7 @@ def validate(raw, docs, min_docs=pbk.MIN_DOCS):
     confirm. Returns (playbook, report) where report counts what was dropped and why."""
     by_name = {d.name: d for d in docs}
     norm = {d.name: pbk.normalize(d.text) for d in docs}
-    report = {"unknown_signal": 0, "unknown_doc": 0, "quote_not_found": 0, "threshold_reset": 0}
+    report = {"unknown_signal": 0, "unknown_doc": 0, "quote_not_found": 0, "quote_off_topic": 0, "threshold_reset": 0}
     patterns, single = [], []
     for item in raw.get("signals") or []:
         sig = pbk.BY_ID.get(str(item.get("id")))
@@ -87,6 +87,9 @@ def validate(raw, docs, min_docs=pbk.MIN_DOCS):
             quote = pbk.normalize(ref.get("quote") or "")
             if not quote or quote not in norm[d.name]:
                 report["quote_not_found"] += 1
+                continue
+            if len(quote) < 20 or not pbk.mentions(sig, quote):   # a real sentence, but not about this signal
+                report["quote_off_topic"] += 1
                 continue
             if d.name in seen:
                 continue
@@ -109,7 +112,8 @@ def validate(raw, docs, min_docs=pbk.MIN_DOCS):
         (patterns if len(sources) >= min_docs else single).append(p)
     patterns.sort(key=lambda p: (-p.weight, p.id))
     not_checkable = [{"doc": str(n.get("doc")), "title": by_name[str(n.get("doc"))].title, "idea": str(n.get("idea"))[:160]}
-                     for n in raw.get("not_checkable") or [] if str(n.get("doc")) in by_name and n.get("idea")]
+                     for n in raw.get("not_checkable") or [] if str(n.get("doc")) in by_name and n.get("idea")
+                     and pbk.normalize(n["idea"]).lower() in norm[str(n.get("doc"))].lower()]   # only what the doc says
     pb = {"min_docs": min_docs, "docs": [{"doc": d.name, "title": d.title, "sample": d.sample} for d in docs],
           "patterns": [p.__dict__ for p in patterns], "single_doc": [p.__dict__ for p in single],
           "not_checkable": not_checkable, "method": "ai"}

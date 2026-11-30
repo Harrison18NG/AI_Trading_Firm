@@ -40,11 +40,15 @@ class RealTransport:
         base = f"https://api.telegram.org/bot{token}"
         r = requests.post(f"{base}/sendMessage", timeout=20, data={
             "chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"})
-        _ok(r, "Telegram message")
-        if document_text:
-            r = requests.post(f"{base}/sendDocument", timeout=30, data={"chat_id": chat_id},
-                              files={"document": (document_name, document_text.encode("utf-8"), "text/markdown")})
-            _ok(r, "Telegram document")
+        _ok(r, "Telegram message")          # the message failing is a failed send (raised)
+        if document_text:                   # the attachment failing after the message went out is only a warning,
+            try:                            # so a retry never sends the message twice
+                r = requests.post(f"{base}/sendDocument", timeout=30, data={"chat_id": chat_id},
+                                  files={"document": (document_name, document_text.encode("utf-8"), "text/markdown")})
+                _ok(r, "Telegram document")
+            except Exception as e:
+                return f"message sent, but the attachment failed: {e}"
+        return None
 
     def email(self, cfg, msg):
         ctx = ssl.create_default_context()
@@ -98,11 +102,11 @@ def write_outbox(message, folder=None):
     return [str(p) for p in paths.values()]
 
 
-def deliver(message, settings, send=False, mock=False, transport=None, outbox=None):
+def deliver(message, settings, send=False, mock=False, transport=None, outbox=None, only=None):
     """Write the outbox copy, then send to each configured channel only if send and not mock.
     Returns {"outbox": [...], "sent": [...], "errors": [...], "skipped": "<why nothing was sent>" | None}."""
     out = {"outbox": write_outbox(message, outbox), "sent": [], "errors": [], "skipped": None}
-    channels = configured(settings)
+    channels = [c for c in configured(settings) if only is None or c in only]
     if mock:
         out["skipped"] = "Mock mode: sends nothing"
         return out
@@ -117,8 +121,10 @@ def deliver(message, settings, send=False, mock=False, transport=None, outbox=No
         try:
             if ch == "telegram":
                 t = settings["telegram"]
-                transport.telegram(t["token"], t["chat_id"], message["telegram"],
-                                   f"{message['date']}_{message.get('ticker') or 'nopick'}.md", message["note_md"])
+                warn = transport.telegram(t["token"], t["chat_id"], message["telegram"],
+                                          f"{message['date']}_{message.get('ticker') or 'nopick'}.md", message["note_md"])
+                if warn:
+                    out["errors"].append(f"telegram: {_scrub(warn, settings)}")
             else:
                 transport.email(settings["email"], email_message(message, settings["email"]))
             out["sent"].append(ch)

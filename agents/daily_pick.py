@@ -164,6 +164,18 @@ def choose(scored, recent=(), min_score=MIN_SCORE, min_coverage=MIN_COVERAGE):
 # --------------------------------------------------------------------------
 # The message (pure): Telegram (HTML subset, <= 4096 chars), email (designed HTML + plain text), full note (Markdown)
 # --------------------------------------------------------------------------
+def _fit_telegram(lines):
+    """Never over Telegram's limit, and never cut inside an HTML tag or entity (Telegram rejects that):
+    drop the quotes first, then whole lines from the end."""
+    text = "\n".join(lines)
+    if len(text) <= TELEGRAM_LIMIT:
+        return text
+    lines = [x for x in lines if not x.startswith("    <i>“")]
+    while len("\n".join(lines)) > TELEGRAM_LIMIT - 2 and len(lines) > 1:
+        lines.pop(-2 if len(lines) > 2 else -1)   # keep the disclaimer (last line) as long as possible
+    return "\n".join(lines)
+
+
 DISCLAIMER = ("Paper trading with simulated money. Education only, not financial advice. "
               "Nothing trades until you approve it in the app.")
 
@@ -243,6 +255,14 @@ def compose(result, style="full"):
     the email and the note are always complete."""
     date, pick = result["date"], result.get("pick")
     near = [r for r in result.get("ranked", []) if not pick or r["ticker"] != pick["ticker"]][:4]
+    docs = (result.get("playbook") or {}).get("docs") or []
+    research = "the SAMPLE research notes" if docs and all(d.get("sample") for d in docs) else "your research"
+    if result.get("skip_reason"):
+        reason = result["skip_reason"]
+        subject = f"Daily pick {date}: no new trading day"
+        tg = f"🗓 <b>Daily pick · {_esc(date)}</b>\n{_esc(reason)} No new pick today.\n\n<i>{_esc(DISCLAIMER)}</i>"
+        return {"date": date, "ticker": None, "subject": subject, "telegram": tg, "plain": f"{subject}\n\n{reason}\n",
+                "html": _email_html(result, None, []), "note_md": f"# {subject}\n\n{reason}\n"}
     if not pick:
         best = near[0] if near else None
         subject = f"Daily pick {date}: no stock fits your research today"
@@ -260,7 +280,7 @@ def compose(result, style="full"):
     missed = [r for r in pick["rows"] if r["matched"] is False]
     subject = f"Daily pick {date}: {t} fits {pick['n_matched']} of {pick['n_checked']} patterns from your research"
     lines = [f"📈 <b>Daily pick · {_esc(t)}</b> · {_esc(date)}",
-             f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from your research "
+             f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from {research} "
              f"(<b>{pick['score']:.0%}</b> of the weight)", ""]
     shown_rows = matched if style != "short" else sorted(matched, key=lambda r: -r["weight"])[:3]
     quoted = set()
@@ -288,9 +308,7 @@ def compose(result, style="full"):
         lines += ["", "Runners-up: " + ", ".join(f"{_esc(r['ticker'])} {r['score']:.0%}" for r in near)]
     lines += ["", f"📄 Full analysis attached. {'An idea is waiting in Approvals.' if result.get('idea_id') else ''}".strip(),
               f"<i>{_esc(DISCLAIMER)}</i>"]
-    tg = "\n".join(lines)
-    if len(tg) > TELEGRAM_LIMIT:   # never over Telegram's limit: drop quotes first
-        tg = "\n".join(x for x in lines if not x.startswith("    <i>“"))[:TELEGRAM_LIMIT]
+    tg = _fit_telegram(lines)
     note_md = (f"# Daily pick {date}: {t}\n\n**Fit:** {pick['n_matched']} of {pick['n_checked']} playbook patterns "
                f"({pick['score']:.0%})\n\n## Why it fits your research\n"
                + "\n".join(f"- {'✓' if r['matched'] else ('✗' if r['matched'] is False else '?')} **{r['label']}** "
@@ -314,7 +332,8 @@ def _email_html(result, pick, near):
     if not pick:
         body = (head + '<div style="font-size:22px;font-weight:700;margin-top:6px">No pick today</div></div>'
                 f'<div style="padding:18px 22px;border:1px solid {line};border-top:0;border-radius:0 0 12px 12px">'
-                f'<p>No stock fits your research playbook well enough today (the bar is {MIN_SCORE:.0%}).</p>'
+                + (f'<p>{_esc(result["skip_reason"])}</p>' if result.get("skip_reason") else
+                   f'<p>No stock fits your research playbook well enough today (the bar is {MIN_SCORE:.0%}).</p>')
                 + _near_html(near, muted, line) + _foot(muted) + "</div>")
         return _wrap(body)
     prop = result.get("proposal") or {}

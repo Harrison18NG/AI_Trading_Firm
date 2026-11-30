@@ -121,10 +121,20 @@ def _read(path):
     return path.read_text(encoding="utf-8", errors="replace")
 
 
-def load_docs(folder=DOCS_DIR, samples=SAMPLES_DIR):
+def fingerprint(docs):
+    """Changes whenever a document is added, removed or edited: the playbook is re-learned then."""
+    import hashlib
+
+    h = hashlib.sha256()
+    for d in sorted(docs, key=lambda d: d.name):
+        h.update(d.name.encode() + b"\0" + d.text.encode("utf-8", "replace") + b"\0")
+    return h.hexdigest()[:16]
+
+
+def load_docs(folder=None, samples=None):
     """The owner's documents in `folder` (not sub-folders); the SAMPLE notes when there are none.
     Returns (docs, skipped) where skipped lists files that could not be read and why."""
-    folder, samples = Path(folder), Path(samples)
+    folder, samples = Path(folder or DOCS_DIR), Path(samples or SAMPLES_DIR)
     own = sorted(p for p in folder.glob("*") if p.is_file() and p.suffix.lower() in DOC_TYPES
                  and p.name not in SKIP_FILES) if folder.exists() else []
     use_samples = not own
@@ -167,27 +177,52 @@ def sentences(text):
         if not s or s.startswith("#") or s.startswith(">"):
             flush()
             continue
-        if s.startswith(("- ", "* ")):
+        m = LIST_RE.match(s)
+        if m:
             flush()
-            out.append(s[2:].strip())
+            out.append(s[m.end():].strip())
             continue
         para.append(s)
     flush()
     return out
 
 
-def _is_bullet(text, sentence):
-    return any(line.strip()[2:].strip() == sentence for line in text.splitlines()
-               if line.strip().startswith(("- ", "* ")))
+LIST_RE = re.compile(r"(?:[-*]|\d{1,2}[.)])\s+")
+# words that turn a mention into a rejection: "the 200-day average is useless", "revenue growth below 5% is a red flag"
+NEGATION = re.compile(r"\b(not|never|no|avoid|avoids|ignore|ignores|useless|irrelevant|overrated|don't|do not|"
+                      r"doesn't|does not|isn't|is not|red flag|warning sign|beware)\b")
 
 
 def _bullets(text):
-    return [line.strip()[2:].strip() for line in text.splitlines() if line.strip().startswith(("- ", "* "))]
+    out = []
+    for line in text.splitlines():
+        m = LIST_RE.match(line.strip())
+        if m:
+            out.append(line.strip()[m.end():].strip())
+    return out
+
+
+def _is_bullet(text, sentence):
+    return sentence in _bullets(text)
+
+
+def clauses(sentence):
+    """A sentence split where one idea ends and another starts (; : and ", and" ", while" ", so" ", but")."""
+    return [c.strip() for c in re.split(r";|:|, and |, while |, so |, but ", sentence) if c.strip()]
+
+
+def _hit(signal, clause):
+    low = clause.lower()
+    for ph in signal.phrases:
+        m = re.search(ph, low)
+        if m:
+            return m
+    return None
 
 
 def mentions(signal, sentence):
-    low = sentence.lower()
-    return any(re.search(p, low) for p in signal.phrases)
+    """True if some clause of the sentence describes the signal WITHOUT rejecting it."""
+    return any(_hit(signal, c) and not NEGATION.search(c.lower()) for c in clauses(sentence))
 
 
 def stated_threshold(signal, sentence):
@@ -202,12 +237,18 @@ def stated_threshold(signal, sentence):
     if not signal.doc_range:
         return None
     lo, hi = signal.doc_range
-    for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", sentence):
-        v = float(m.group(1))
-        if signal.id == "near_52w_high":
-            v = -abs(v)
-        if lo <= v <= hi:
-            return v
+    for c in clauses(sentence):          # only the clause that is about this signal, not a neighbour's number
+        hit = _hit(signal, c)
+        if not hit or NEGATION.search(c.lower()):
+            continue
+        nums = [(m.start(), float(m.group(1))) for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", c)]
+        after = [v for pos, v in nums if pos >= hit.end()]
+        before = [v for pos, v in nums if pos < hit.start()]
+        for v in after[:1] + before[-1:]:  # the first number after the phrase, else the last one before it
+            if signal.id == "near_52w_high":
+                v = -abs(v)
+            if lo <= v <= hi:
+                return v
     return None
 
 
@@ -220,7 +261,7 @@ class Pattern:
     threshold: object
     rule: str
     weight: int                       # number of documents that describe it
-    sources: list = field(default_factory=list)   # [{"doc", "title", "quote"}]
+    sources: list = field(default_factory=list)   # [{"doc", "title", "quote", "stated"}]
     enabled: bool = True
 
 
@@ -240,9 +281,10 @@ def extract_playbook(docs, min_docs=MIN_DOCS):
             prose = [s for s in hits if not _is_bullet(d.text, s)]
             prose_num = [s for s in prose if s in with_num]
             quote = (prose_num or prose or with_num or hits)[0]
-            sources.append({"doc": d.name, "title": d.title, "quote": quote})
-            if with_num:
-                stated.append(stated_threshold(sig, with_num[0]))
+            said = stated_threshold(sig, with_num[0]) if with_num else None
+            sources.append({"doc": d.name, "title": d.title, "quote": quote, "stated": said})
+            if said is not None:
+                stated.append(said)
         if not sources:
             continue
         threshold = sig.threshold
@@ -252,8 +294,11 @@ def extract_playbook(docs, min_docs=MIN_DOCS):
             else:
                 vals = sorted(stated)
                 threshold = vals[len(vals) // 2]
-        p = Pattern(sig.id, sig.label, sig.category, sig.op, threshold, rule_text(sig, threshold), len(sources),
-                    sources)
+        rule = rule_text(sig, threshold)
+        if len(set(map(str, stated))) > 1 and sig.op != "between":   # say what each document asked for
+            lo_s, hi_s = min(stated), max(stated)
+            rule += f" (your documents say {_n(lo_s)}{sig.unit.strip()} to {_n(hi_s)}{sig.unit.strip()}; the middle is used)"
+        p = Pattern(sig.id, sig.label, sig.category, sig.op, threshold, rule, len(sources), sources)
         (patterns if len(sources) >= min_docs else single).append(p)
     patterns.sort(key=lambda p: (-p.weight, p.id))
     not_checkable = []
@@ -277,7 +322,8 @@ def _is_guard(text):
 # --------------------------------------------------------------------------
 # Persistence (the playbook the owner can read, edit and switch patterns on/off in)
 # --------------------------------------------------------------------------
-def save(playbook, json_path=PLAYBOOK_JSON, md_path=PLAYBOOK_MD, learned_at=None):
+def save(playbook, json_path=None, md_path=None, learned_at=None):
+    json_path, md_path = json_path or PLAYBOOK_JSON, md_path or PLAYBOOK_MD
     playbook = {**playbook, "learned_at": learned_at}
     Path(json_path).parent.mkdir(parents=True, exist_ok=True)
     Path(json_path).write_text(json.dumps(playbook, indent=1, ensure_ascii=False, default=list), encoding="utf-8")
@@ -285,8 +331,8 @@ def save(playbook, json_path=PLAYBOOK_JSON, md_path=PLAYBOOK_MD, learned_at=None
     return playbook
 
 
-def load(json_path=PLAYBOOK_JSON):
-    p = Path(json_path)
+def load(json_path=None):
+    p = Path(json_path or PLAYBOOK_JSON)
     if not p.exists():
         return None
     data = json.loads(p.read_text(encoding="utf-8"))

@@ -27,7 +27,7 @@ DISCLAIMER = ("Paper trading with simulated money: no real money is invested and
               "Past performance does not predict future results. Prices and data from Alpaca (IEX feed) and "
               "Yahoo Finance; returns are estimates before taxes and fees.")
 AGENTS = {"research": "Research agent", "analyst": "Analyst (quick note)", "debate": "Analyst (bull vs bear debate)",
-          "manual": "Me (own idea)", "stop_loss": "Risk rule (stop-loss)"}
+          "manual": "Me (own idea)", "stop_loss": "Risk rule (stop-loss)", "playbook": "Daily pick (research playbook)"}
 STATUS = {"executed": "traded", "rejected": "rejected by me", "rejected_by_risk": "rejected by Risk",
           "pending_approval": "waiting for me", "pending_risk": "waiting for Risk", "approved": "approved",
           "submitted": "order sent", "failed": "order failed"}

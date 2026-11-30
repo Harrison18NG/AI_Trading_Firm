@@ -36,6 +36,15 @@ PUBLISH_SHOW_NOTES = _flag("PUBLISH_SHOW_NOTES")    # off: my decision notes and
 PUBLISH_REPO_URL = os.getenv("PUBLISH_REPO_URL", "").strip()
 
 
+def _port(value, default=465):
+    """An SMTP port from .env; a typo falls back to 465 instead of crashing the morning run."""
+    try:
+        p = int(str(value).strip() or default)
+        return p if 0 < p < 65536 else default
+    except ValueError:
+        return default
+
+
 def delivery_settings():
     """Where the Daily pick goes (Telegram bot and/or email). Read at call time so a new .env needs no restart.
     Values are only ever passed to the sender; they are never logged, printed or shown."""
@@ -43,7 +52,7 @@ def delivery_settings():
     g = lambda k, d="": os.getenv(k, d).strip()   # noqa: E731
     return {
         "telegram": {"token": g("TELEGRAM_BOT_TOKEN"), "chat_id": g("TELEGRAM_CHAT_ID")},
-        "email": {"host": g("SMTP_HOST"), "port": int(g("SMTP_PORT", "465") or 465), "user": g("SMTP_USER"),
+        "email": {"host": g("SMTP_HOST"), "port": _port(g("SMTP_PORT", "465")), "user": g("SMTP_USER"),
                   "password": g("SMTP_PASSWORD"), "to": g("EMAIL_TO"), "from": g("EMAIL_FROM") or g("SMTP_USER")},
         "auto_send": _flag("DAILY_PICK_SEND"),          # run_daily.bat sends only when this is true
         "style": g("DAILY_PICK_STYLE", "full").lower() if g("DAILY_PICK_STYLE", "full").lower() in ("full", "short") else "full",
