@@ -624,3 +624,13 @@ def test_cli_says_skipped_and_failed_days_in_words(monkeypatch, capsys):
         "payload": {"pick": None, "error": "Market data unavailable for 7 of 7 stocks.", "ranked": []}})
     with pytest.raises(SystemExit, match="unavailable"):
         main.cmd_daily_pick(mock=True)
+
+
+def test_history_shows_one_row_per_day_the_latest_run(day):
+    svc, _, _ = day
+    svc.run_daily_pick(mock=True, date="2026-12-01")
+    again = svc.run_daily_pick(mock=True, force=True, date="2026-12-01")
+    svc.run_daily_pick(mock=True, date="2026-12-02")
+    hist = svc.pick_history(mock=True)
+    assert [h["pick_date"] for h in hist] == ["2026-12-02", "2026-12-01"]
+    assert hist[1]["id"] == again["id"]

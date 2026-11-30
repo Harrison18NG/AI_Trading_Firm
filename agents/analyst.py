@@ -251,7 +251,7 @@ def _mock_note(data):
     first = lambda k: (summ.get(k) or [f"{k}: unavailable"])[0]   # noqa: E731
     note = (f"## Summary\nMOCK note for {data['ticker']}: no AI was called. "
             f"Market context: {(data.get('regime') or {}).get('summary', 'unavailable')}.\n\n"
-            "**View:** Neutral · **Conviction:** 3/5\n\n"
+            "**View:** Bullish · **Conviction:** 3/5\n\n"
             f"## Valuation vs peers\n- {first('peers')}\n\n"
             f"## Earnings track record and upcoming catalyst\n- {first('earnings')}\n\n"
             f"## Technical picture\n- {first('technicals')}\n\n"

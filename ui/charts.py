@@ -398,16 +398,19 @@ def pick_fit_chart(ranked, pick=None, bar=0.6, top=10, height=HEIGHT["sm"]):
     why = [("today's pick" if r["ticker"] == pick else (r.get("why_not") or "eligible")) for r in d]
     fig = go.Figure(go.Bar(
         y=[r["ticker"] for r in d], x=[r["score"] * 100 for r in d], orientation="h", marker_color=colours,
-        marker_line_width=0, text=[f"{r['n_matched']}/{r['n_checked']}" for r in d], textposition="outside",
-        cliponaxis=False, textfont=dict(family=MONO, size=11, color=p["muted"]), customdata=why,
+        marker_line_width=0, text=[f"{r['n_matched']}/{r['n_checked']}" for r in d], textposition="inside",
+        insidetextanchor="end", constraintext="none",
+        textfont=dict(family=FONT_FAMILY, size=12, color=["#ffffff" if r["ticker"] == pick else p["text"] for r in d]),
+        customdata=why,
         hovertemplate="%{y}: %{x:.0f}% fit · %{text} patterns<br>%{customdata}<extra></extra>", name="Fit"))
-    fig.add_vline(x=bar * 100, line=dict(color=p["muted"], width=1, dash="dash"),
-                  annotation_text=f"pick bar {bar:.0%}", annotation_position="top",
-                  annotation_font=dict(color=p["muted"], size=10))
+    fig.add_vline(x=bar * 100, line=dict(color=p["muted"], width=1, dash="dash"), layer="below")
+    fig.add_annotation(x=bar * 100, y=1, yref="paper", yanchor="bottom", xanchor="center", showarrow=False,
+                       text=f"minimum fit {bar:.0%}", font=dict(color=p["muted"], size=11))   # above the bars
     _style(fig, height)
-    fig.update_layout(hovermode="closest", bargap=0.3, margin=dict(l=8, r=24, t=22, b=8))
-    fig.update_xaxes(range=[0, 105], ticksuffix="%", showspikes=False, showgrid=True, gridcolor=p["grid"])
-    fig.update_yaxes(side="left", type="category", tickfont=dict(family=MONO, size=12, color=p["text"]))
+    fig.update_layout(hovermode="closest", bargap=0.3, margin=dict(l=8, r=12, t=26, b=8))
+    fig.update_xaxes(range=[0, 101], tickvals=[0, 50, 100], ticktext=["0%", "50%", "100%"], showspikes=False,
+                     showgrid=False, title_text="fit score")
+    fig.update_yaxes(side="left", type="category", showgrid=False, tickfont=dict(family=MONO, size=12, color=p["text"]))
     return fig
 
 

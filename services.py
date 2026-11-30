@@ -878,8 +878,9 @@ def pick_history(mock=False, limit=30):
     rows = db.connect().execute(
         "SELECT p.*, i.status AS idea_status, s.ret_pct, s.alpha_pct, s.days_held FROM daily_picks p "
         "LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN idea_scores s ON s.idea_id = p.idea_id "
-        "WHERE p.mock=? ORDER BY p.pick_date DESC, p.id DESC LIMIT ?", (int(mock), limit)).fetchall()
-    return [_pick_row(r) for r in rows]
+        "WHERE p.mock=? AND p.id = (SELECT MAX(q.id) FROM daily_picks q WHERE q.mock = p.mock AND q.pick_date = p.pick_date) "
+        "ORDER BY p.pick_date DESC LIMIT ?", (int(mock), limit)).fetchall()
+    return [_pick_row(r) for r in rows]   # one row per day: the latest run of that day (Pick again replaces it)
 
 
 def run_daily_pick(mock=False, send=False, force=False, progress=None, transport=None, date=None):

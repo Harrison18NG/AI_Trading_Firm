@@ -48,7 +48,16 @@ CSS = """
                               width: 100%; margin-top: 10px; }
   div:has(> .st-key-dp_run) > div { width: 100% !important; }
   div:has(> .st-key-dp_run) button { width: 100% !important; min-height: 48px; justify-content: center; }
+  /* zero-height blocks (the hidden tape and intro, style tags) still take a 14 px gap each: drop them */
+  [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-hdr_tape),
+  [data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-page_intro),
+  [data-testid="stVerticalBlock"] > [data-testid="stElementContainer"]:has(style) { display: none !important; }
+  .st-key-hdr_bar [data-testid="stPageLink"] a { padding-left: 0 !important; margin-left: 0 !important; }
+  /* tap targets of at least 44 px */
+  .st-key-hdr_bar [data-testid="stPopoverButton"] { min-height: 44px; min-width: 44px; }
+  [data-baseweb="tab"] { min-height: 44px; }
 }
+.st-key-dp_hist_box [data-testid="stElementToolbar"] { display: none !important; }
 @media (max-width: 380px) { div:has(> .st-key-dp_run) { grid-auto-flow: row; } }
 @media (max-height: 500px) and (orientation: landscape) { .st-key-page_intro, .st-key-hdr_tape { display: none !important; } }
 .dp-ring text { font-family: var(--mono); }
@@ -322,9 +331,9 @@ def _hero(p, mock, status):
                 f'{" · MOCK" if mock else ""}</div><div class="dp-ticker" style="margin-top:8px">{T.esc(pick["ticker"])}</div>'
                 f'<div class="dp-name">{T.esc(pick.get("name") or "")}{" · " + T.esc(sector) if sector else ""}</div>'
                 f'<div class="dp-row">{_ring(pick["score"], pick["n_matched"], pick["n_checked"])}'
-                f'<div><div class="dp-fit">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> patterns from your '
-                f'research</div><div class="dp-name" title="Patterns that more of your documents share count more.">'
-                f'{pick["score"]:.0%} weighted fit: patterns more of your documents share count more</div>'
+                f'<div><div class="dp-fit"><b>Your research backs this pick</b></div>'
+                f'<div class="dp-name" title="Patterns that more of your documents share count more.">'
+                f'Fit score {pick["score"]:.0%} (a pick needs {dp.MIN_SCORE:.0%})</div>'
                 f'<div class="dp-pills" style="margin-top:8px">{pills}</div></div></div>'
                 f'{_pull_quote(pick["rows"])}{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
             with st.container(border=True):
@@ -374,9 +383,9 @@ def _tabs(p, mock, status):
         else:
             fig = charts.pick_fit_chart(ranked, (pay.get("pick") or {}).get("ticker"), dp.MIN_SCORE)
             if fig:
-                st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="dp_fit")
+                st.plotly_chart(fig, width="stretch", config={**charts.PLOT_CONFIG, "displayModeBar": False}, key="dp_fit")
             st.caption(f"{len(ranked)} stocks checked against {pay.get('playbook', {}).get('n', '?')} patterns. "
-                       f"The bar is {dp.MIN_SCORE:.0%} fit. A stock also needs data for half the patterns. "
+                       f"A pick needs a fit score of {dp.MIN_SCORE:.0%} and data for half the patterns. "
                        f"It skips stocks with earnings in {dp.EARNINGS_GUARD} trading days, "
                        f"and repeats within {dp.COOLDOWN_DAYS} days.")
     with t2:
@@ -472,29 +481,6 @@ def _toggle(pattern_id):
 
 
 def _history_and_setup(mock, status):
-    hist = common.quiet(svc.pick_history, mock, 30) or []
-    st.markdown("#### Past picks")
-    if hist:
-        rows = [{"Date": h["pick_date"], "Pick": h["ticker"] or "no pick", "Fit": (h["score"] or 0) * 100,
-                 "Patterns": f"{h['n_matched']}/{h['n_checked']}" if h["ticker"] else "",
-                 "Since pick": h.get("ret_pct"), "vs S&P 500": h.get("alpha_pct"),
-                 "Idea": (f"#{h['idea_id']} · {str(h.get('idea_status') or '').replace('_', ' ')}" if h["idea_id"]
-                          else ("analyst said no trade" if h["ticker"] else "")),
-                 "Sent to": ", ".join((h["delivered"] or {}).get("sent") or []) or "outbox"} for h in hist]
-        common.table(pd.DataFrame(rows), key="dp_hist", column_config={
-            "Fit": st.column_config.ProgressColumn("Fit", format="%.0f%%", min_value=0, max_value=100),
-            "Since pick": common.COLS.pct("Since pick", help="The pick's return since the day it was made"),
-            "vs S&P 500": common.COLS.pct("vs S&P 500", help=common.term_help("alpha"))})
-        scored = [h for h in hist if h.get("alpha_pct") is not None]
-        if scored:
-            beat = sum(h["alpha_pct"] > 0 for h in scored)
-            st.caption(f"{beat} of {len(scored)} scored picks beat the S&P 500 so far"
-                       + (" (too few to judge: wait for 20+)." if len(scored) < 20 else "."))
-        else:
-            st.caption("Returns appear once Performance has scored a pick (a trading day or more after it). "
-                       "Picks become ideas (source: Daily pick), so the scorecard measures them like every other idea.")
-    else:
-        T.empty_state("No picks yet.")
     st.markdown("#### Delivery")
     ch = status["channels"]
     st.markdown(("Set up: **" + ", ".join(ch) + "**." if ch else "No channel set up yet: picks go to the outbox and this page.")
@@ -522,6 +508,37 @@ def _history_and_setup(mock, status):
             "3. Restart the app. Other providers work the same with their SMTP host and port (587 uses STARTTLS).")
     st.caption("Every morning `run_daily.bat` runs the pick after Research and Risk; it sends only with DAILY_PICK_SEND=true. "
                "Mock mode never sends anything.")
+    hist = common.quiet(svc.pick_history, mock, 30) or []
+    st.markdown("#### Past picks")
+    if hist:
+        def label(h):
+            return h["ticker"] or ("skipped" if h["status"] == "skipped" else "no pick")
+        rows = [{"Day": pd.Timestamp(h["pick_date"]).strftime("%d %b"), "Pick": label(h),
+                 "Fit": float(f"{h['score'] * 100:.0f}") if h["ticker"] else None,   # rounded like the card
+                 "Patterns": f"{h['n_matched']}/{h['n_checked']}" if h["ticker"] else "—",
+                 "Since pick": h.get("ret_pct"), "vs S&P 500": h.get("alpha_pct"),
+                 "Idea": (f"#{h['idea_id']} · {str(h.get('idea_status') or '').replace('_', ' ')}" if h["idea_id"]
+                          else ("analyst said no trade" if h["ticker"] else "—")),
+                 "Sent to": ", ".join((h["delivered"] or {}).get("sent") or []) or "outbox"} for h in hist]
+        frame = pd.DataFrame(rows)
+        if not any(h.get("ret_pct") is not None for h in hist):   # nothing scored yet: no empty return columns
+            frame = frame.drop(columns=["Since pick", "vs S&P 500"])
+        with st.container(key="dp_hist_box"):   # one row per day; the table toolbar is hidden (noise on a phone)
+            common.table(frame, key="dp_hist", column_config={
+                "Day": st.column_config.TextColumn("Day", width="small"),
+                "Fit": st.column_config.ProgressColumn("Fit", format="%.0f%%", min_value=0, max_value=100, width="small"),
+                "Since pick": common.COLS.pct("Since pick", help="The pick's return since the day it was made"),
+                "vs S&P 500": common.COLS.pct("vs S&P 500", help=common.term_help("alpha"))})
+        scored = [h for h in hist if h.get("alpha_pct") is not None]
+        if scored:
+            beat = sum(h["alpha_pct"] > 0 for h in scored)
+            st.caption(f"{beat} of {len(scored)} scored picks beat the S&P 500 so far"
+                       + (" (too few to judge: wait for 20+)." if len(scored) < 20 else "."))
+        else:
+            st.caption("Returns appear once Performance has scored a pick (a trading day or more after it). "
+                       "Picks become ideas (source: Daily pick), so the scorecard measures them like every other idea.")
+    else:
+        T.empty_state("No picks yet.")
 
 
 def _plain(text):
