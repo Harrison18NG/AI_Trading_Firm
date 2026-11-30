@@ -118,3 +118,15 @@ ts	id	event	commit	hash	note	result
 2026-11-30T06:41:22Z	dp-playbook-evidence	run	74511c8	252999f397d84cd2	exit 0, 0.5 s	holds
 2026-11-30T06:41:23Z	dp-one-pick-per-day	run	74511c8	a3148ca42cd09026	exit 0, 6 s	holds
 2026-11-30T06:41:29Z	dp-day-ends	run	74511c8	a3148ca42cd09026	exit 0, 1.2 s	holds
+2026-11-30T07:58:56Z	dp-matched-iff-rule	run	2b89733	8716daf9ed663f34	exit 0, 0.4 s	holds
+2026-11-30T07:58:57Z	dp-send-precondition	run	2b89733	1044970623b48056	exit 0, 1.7 s	holds
+2026-11-30T07:58:58Z	dp-choose-best-eligible	run	2b89733	8716daf9ed663f34	exit 0, 0.4 s	holds
+2026-11-30T07:58:59Z	dp-playbook-evidence	run	2b89733	252999f397d84cd2	exit 0, 0.4 s	holds
+2026-11-30T07:58:59Z	dp-one-pick-per-day	run	2b89733	04672f9ad500e4ed	exit 0, 5.1 s	holds
+2026-11-30T07:59:04Z	dp-day-ends	run	2b89733	04672f9ad500e4ed	exit 0, 1.1 s	holds
+2026-11-30T07:59:06Z	dp-send-precondition	sync	2b89733	1044970623b48056	Read the diff: added telegram-chat-id (delivery.chats_from_updates, delivery.telegram_updates, services.telegram_chat_ids), a read-only getUpdates lookup; deliver(), configured() and the send precondition are untouched, so the property still describes the code	holds
+2026-11-30T07:59:06Z	dp-send-precondition	run	2b89733	1044970623b48056	exit 0, 1.7 s	holds
+2026-11-30T07:59:08Z	dp-one-pick-per-day	sync	2b89733	04672f9ad500e4ed	Read the diff: added telegram-chat-id (delivery.chats_from_updates, delivery.telegram_updates, services.telegram_chat_ids), a read-only getUpdates lookup; deliver(), configured() and the send precondition are untouched, so the property still describes the code	holds
+2026-11-30T07:59:08Z	dp-one-pick-per-day	run	2b89733	04672f9ad500e4ed	exit 0, 5 s	holds
+2026-11-30T07:59:13Z	dp-day-ends	sync	2b89733	04672f9ad500e4ed	Read the diff: added telegram-chat-id (delivery.chats_from_updates, delivery.telegram_updates, services.telegram_chat_ids), a read-only getUpdates lookup; deliver(), configured() and the send precondition are untouched, so the property still describes the code	holds
+2026-11-30T07:59:13Z	dp-day-ends	run	2b89733	04672f9ad500e4ed	exit 0, 1 s	holds

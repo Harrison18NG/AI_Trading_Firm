@@ -63,6 +63,32 @@ class RealTransport:
                 s.send_message(msg)
 
 
+def chats_from_updates(updates):
+    """The chats that have messaged the bot, from a getUpdates reply: [{id, name, kind}], newest first, no repeats.
+    Pure (tested without the network)."""
+    seen, out = set(), []
+    for u in reversed((updates or {}).get("result") or []):
+        msg = u.get("message") or u.get("edited_message") or u.get("channel_post") or u.get("my_chat_member") or {}
+        chat = msg.get("chat") or {}
+        cid = chat.get("id")
+        if cid is None or cid in seen:
+            continue
+        seen.add(cid)
+        name = chat.get("title") or " ".join(x for x in (chat.get("first_name"), chat.get("last_name")) if x) \
+            or (f"@{chat['username']}" if chat.get("username") else "")
+        out.append({"id": cid, "name": name, "kind": chat.get("type", "")})
+    return out
+
+
+def telegram_updates(token):
+    """The bot's recent updates (getUpdates). Network; the token is only in the URL, never in an error text."""
+    import requests
+
+    r = requests.get(f"https://api.telegram.org/bot{token}/getUpdates", timeout=20)
+    _ok(r, "Telegram getUpdates")
+    return r.json()
+
+
 def _ok(resp, what):
     if resp.status_code != 200:
         try:

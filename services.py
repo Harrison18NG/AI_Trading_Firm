@@ -1028,6 +1028,23 @@ def send_test(mock=False, transport=None):
     return deliver_message(message, send=True, mock=False, transport=transport)
 
 
+def telegram_chat_ids(mock=False, fetch=None):
+    """Who has messaged your Telegram bot: [{id, name, kind}], so you can copy your chat id into .env.
+    Uses TELEGRAM_BOT_TOKEN from .env; the token is never printed. Mock: never calls Telegram."""
+    import delivery
+
+    if mock:
+        raise ValueError("Mock mode never calls Telegram. Run it without --mock.")
+    token = (config.delivery_settings().get("telegram") or {}).get("token")
+    if not token:
+        raise ValueError("TELEGRAM_BOT_TOKEN is not set in .env yet (save the file after adding it).")
+    try:
+        updates = (fetch or delivery.telegram_updates)(token)
+    except Exception as e:
+        raise ValueError(delivery._scrub(f"Could not reach your bot: {e}", {"telegram": {"token": token}})) from None
+    return delivery.chats_from_updates(updates)
+
+
 def delivery_status():
     """Which channels are set up (names only, never the values)."""
     import delivery

@@ -500,7 +500,7 @@ def _history_and_setup(mock, status):
         st.markdown(
             "1. In Telegram, open **@BotFather**, send `/newbot`, pick a name. Copy the **token** it gives you.\n"
             "2. Open your new bot and send it any message (e.g. *hi*).\n"
-            "3. In a browser open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `\"chat\":{\"id\": …}` "
+            "3. Run `python main.py telegram-chat-id` (or open `https://api.telegram.org/bot<TOKEN>/getUpdates`) and copy the chat id "
             "(an empty `result` means: send the bot a message first, then reload).\n"
             "4. Add to `.env`: `TELEGRAM_BOT_TOKEN=…` and `TELEGRAM_CHAT_ID=…`, then restart the app.")
     with st.expander("How to connect email (Gmail app password)", icon=":material/mail:"):

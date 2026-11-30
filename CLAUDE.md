@@ -72,7 +72,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|demo-seed [--reset]|playbook [--ai]|daily-pick [--send|--test]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|demo-seed [--reset]|playbook [--ai]|daily-pick [--send|--test]|telegram-chat-id|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 

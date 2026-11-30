@@ -643,3 +643,28 @@ def test_calling_the_other_side_weak_agrees_with_the_rule_but_sets_no_threshold(
     got = {p["id"]: p for p in pb["patterns"]}
     assert got["above_200d"]["weight"] == 2 and got["revenue_growth"]["weight"] == 2
     assert got["revenue_growth"]["threshold"] == 20.0 and pb["conflicting"] == []
+
+
+def test_telegram_chat_ids_lists_who_messaged_the_bot_without_leaking_the_token(monkeypatch):
+    import config
+    import delivery
+    import services as svc
+
+    updates = {"ok": True, "result": [
+        {"update_id": 1, "message": {"chat": {"id": 111, "first_name": "Old", "type": "private"}}},
+        {"update_id": 2, "message": {"chat": {"id": 222, "first_name": "Harry", "last_name": "N", "type": "private"}}},
+        {"update_id": 3, "message": {"chat": {"id": 222, "first_name": "Harry", "type": "private"}}}]}
+    assert delivery.chats_from_updates(updates) == [{"id": 222, "name": "Harry", "kind": "private"},
+                                                    {"id": 111, "name": "Old", "kind": "private"}]
+    assert delivery.chats_from_updates({"ok": True, "result": []}) == []
+    monkeypatch.setattr(config, "delivery_settings", lambda: {**SETTINGS})
+    assert svc.telegram_chat_ids(fetch=lambda token: updates)[0]["id"] == 222
+
+    def boom(token):
+        raise RuntimeError(f"bad url https://api.telegram.org/bot{token}/getUpdates")
+
+    with pytest.raises(ValueError) as e:
+        svc.telegram_chat_ids(fetch=boom)
+    assert "SECRET-TOKEN-123" not in str(e.value)
+    with pytest.raises(ValueError, match="Mock mode"):
+        svc.telegram_chat_ids(mock=True)

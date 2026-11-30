@@ -585,6 +585,21 @@ def cmd_watchlist(mock, op=None, ticker=None):
     print(f"Watchlist ({len(wl)}): {', '.join(wl)}")
 
 
+def cmd_telegram_chat_id(mock=False):
+    """Find your Telegram chat id: lists the chats that have messaged your bot (send it any message first)."""
+    try:
+        chats = svc.telegram_chat_ids(mock)
+    except ValueError as e:
+        sys.exit(str(e))
+    if not chats:
+        sys.exit("Your bot has no messages yet. Open your bot in Telegram, press Start or send it 'hi', then run this again.")
+    print("Chats that messaged your bot (newest first):")
+    for c in chats:
+        print(f"  {c['id']:>14}  {c['name'] or '(no name)'}  [{c['kind']}]")
+    print(f"\nAdd this line to .env:  TELEGRAM_CHAT_ID={chats[0]['id']}\n"
+          "Then check it with:  python main.py daily-pick --test")
+
+
 COMMANDS = {
     "research": cmd_research, "risk": cmd_risk, "approve": cmd_approve, "execute": cmd_execute,
     "sync": cmd_sync, "performance": cmd_performance, "analyze": cmd_analyze, "report": cmd_report,
@@ -592,6 +607,7 @@ COMMANDS = {
     "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
     "publish": cmd_publish, "tournament": cmd_tournament, "leaderboard": cmd_leaderboard,
     "demo-seed": cmd_demo_seed, "playbook": cmd_playbook, "daily-pick": cmd_daily_pick,
+    "telegram-chat-id": cmd_telegram_chat_id,
 }
 
 if __name__ == "__main__":
@@ -635,6 +651,8 @@ if __name__ == "__main__":
             cmd_playbook(args.mock, args.ai, args.dry_run, args.yes)
         elif args.command == "daily-pick":
             cmd_daily_pick(args.mock, args.send, args.force, args.auto, args.test)
+        elif args.command == "telegram-chat-id":
+            cmd_telegram_chat_id(args.mock)
         elif args.command == "demo-seed":
             cmd_demo_seed(True, args.reset)
         elif args.command == "tournament":

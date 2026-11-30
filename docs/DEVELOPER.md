@@ -640,7 +640,8 @@ real test.
 It is sent only when you ask (`--send`, the page's *Send now*, or `DAILY_PICK_SEND=true` for the morning batch),
 **and** a channel is set up, **and** it is not mock mode.
 - **Telegram (free, 2 minutes):** open **@BotFather** in Telegram, send `/newbot`, and copy the token. Send your new
-  bot any message. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy your chat id. Add both to `.env`:
+  bot any message, then run `python main.py telegram-chat-id`: it prints your chat id (or open
+  `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy it). Add both to `.env`:
   `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`. If `getUpdates` shows `"result":[]`, send the bot a message
   first and reload.
 - **Email (Gmail):** turn on 2-step verification, create an **App password**, then add `SMTP_HOST=smtp.gmail.com`,
@@ -662,6 +663,7 @@ first: `daily-pick --test`, then `daily-pick --send`, then `playbook --ai --dry-
 ```
 python main.py playbook [--ai [--dry-run]]
 python main.py daily-pick [--mock] [--send] [--force] [--test]
+python main.py telegram-chat-id      # who has messaged your bot: your TELEGRAM_CHAT_ID
 ```
 
 **What it can't do:** it can only check the signals in its catalogue. Ideas that need paid or news data are listed,
