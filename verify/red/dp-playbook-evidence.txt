@@ -1,12 +1,13 @@
 Property: dp-playbook-evidence
 Seeded defect (agents/playbook.py): extract_playbook() promotes an idea from a single document into the playbook
-Command: python -m pytest -q tests/test_daily_pick.py::test_patterns_need_two_documents_and_quotes_are_verbatim tests/test_daily_pick.py::test_ai_answer_is_validated_by_code tests/test_daily_pick.py::test_excerpt_is_part_of_its_own_quote_and_about_its_signal tests/test_daily_pick.py::test_extraction_is_deterministic
+Command: python -m pytest -q tests/test_daily_pick.py::test_patterns_need_two_documents_and_quotes_are_verbatim tests/test_daily_pick.py::test_ai_answer_is_validated_by_code tests/test_daily_pick.py::test_negated_mentions_and_neighbouring_numbers_are_ignored tests/test_daily_pick.py::test_ai_quote_must_be_about_its_signal_and_ideas_must_be_in_the_doc tests/test_daily_pick.py::test_excerpt_is_part_of_its_own_quote_and_about_its_signal tests/test_daily_pick.py::test_extraction_is_deterministic
 Exit code: 1
 
 FAIL FAILED tests/test_daily_pick.py::test_patterns_need_two_documents_and_quotes_are_verbatim
+FAIL FAILED tests/test_daily_pick.py::test_negated_mentions_and_neighbouring_numbers_are_ignored
 
 --- pytest output ---
-F...                                                                     [100%]
+F.F...                                                                   [100%]
 ================================== FAILURES ===================================
 __________ test_patterns_need_two_documents_and_quotes_are_verbatim ___________
 
@@ -22,6 +23,20 @@ E         'rsi_reset'
 E         Use -v to get more diff
 
 tests\test_daily_pick.py:61: AssertionError
+_________ test_negated_mentions_and_neighbouring_numbers_are_ignored __________
+
+    def test_negated_mentions_and_neighbouring_numbers_are_ignored():
+        a = pbk.Doc("a.md", "A", "Price above the 200-day moving average.")
+        b = pbk.Doc("b.md", "B", "The 200-day moving average is useless; ignore it.")
+>       assert pbk.extract_playbook([a, b])["patterns"] == []          # a rejection is not support
+        ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+E       AssertionError: assert [{'id': 'abov...': 'gt', ...}] == []
+E         
+E         Left contains one more item: {'id': 'above_200d', 'label': 'Above the 200-day average', 'category': 'trend', 'op': 'gt', ...}
+E         Use -v to get more diff
+
+tests\test_daily_pick.py:428: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_patterns_need_two_documents_and_quotes_are_verbatim
-1 failed, 3 passed in 0.19s
+FAILED tests/test_daily_pick.py::test_negated_mentions_and_neighbouring_numbers_are_ignored
+2 failed, 4 passed in 0.18s

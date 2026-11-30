@@ -1,16 +1,16 @@
 Property: dp-send-precondition
 Seeded defect (delivery.py): deliver() no longer stops in mock mode: mock runs would send to Telegram/email
-Command: python -m pytest -q tests/test_daily_pick.py::test_send_precondition_exhaustive tests/test_daily_pick.py::test_a_failing_channel_never_leaks_its_secret_or_stops_the_other
+Command: python -m pytest -q tests/test_daily_pick.py::test_send_precondition_exhaustive tests/test_daily_pick.py::test_a_failing_channel_never_leaks_its_secret_or_stops_the_other tests/test_daily_pick.py::test_a_failed_channel_is_retried_once_on_the_next_run
 Exit code: 1
 
 FAIL FAILED tests/test_daily_pick.py::test_send_precondition_exhaustive - Assertio...
 
 --- pytest output ---
-F.                                                                       [100%]
+F..                                                                      [100%]
 ================================== FAILURES ===================================
 ______________________ test_send_precondition_exhaustive ______________________
 
-tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-57/test_send_precondition_exhaust0')
+tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-69/test_send_precondition_exhaust0')
 
     def test_send_precondition_exhaustive(tmp_path):
         """Every (send, mock, channels) state: a channel receives the message iff send AND not mock AND it is set up."""
@@ -28,7 +28,7 @@ E
 E             Left contains one more item: 'telegram'
 E             Use -v to get more diff
 
-tests\test_daily_pick.py:362: AssertionError
+tests\test_daily_pick.py:363: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_send_precondition_exhaustive - Assertio...
-1 failed, 1 passed in 0.19s
+1 failed, 2 passed in 1.74s

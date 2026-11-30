@@ -26,7 +26,7 @@ ____________________ test_choose_postcondition_exhaustive _____________________
 >               assert pick is None
 E               AssertionError: assert {'ticker': 'CCC', 'score': 0.6, 'n_matched': 3, 'n_checked': 4, ...} is None
 
-tests\test_daily_pick.py:380: AssertionError
+tests\test_daily_pick.py:381: AssertionError
 ______________ test_exclusions_earnings_cooldown_coverage_errors ______________
 
     def test_exclusions_earnings_cooldown_coverage_errors():
@@ -42,4 +42,4 @@ tests\test_daily_pick.py:175: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_choose_postcondition_exhaustive - Asser...
 FAILED tests/test_daily_pick.py::test_exclusions_earnings_cooldown_coverage_errors
-2 failed, 2 passed in 0.18s
+2 failed, 2 passed in 0.19s

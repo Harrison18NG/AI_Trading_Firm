@@ -10,8 +10,8 @@ F                                                                        [100%]
 ================================== FAILURES ===================================
 ________________ test_day_always_ends_even_when_all_data_fails ________________
 
-tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-59/test_day_always_ends_even_when0')
-monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F79CADB230>
+tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-71/test_day_always_ends_even_when0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001DAC2D53360>
 
     def test_day_always_ends_even_when_all_data_fails(tmp_path, monkeypatch):
         """Liveness: with every stock's data failing, the day still ends, with 'no pick' and an outbox message."""
@@ -35,12 +35,12 @@ monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001F79CADB230>
 >       r = svc.run_daily_pick(mock=True, date="2026-12-01")
             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-tests\test_daily_pick.py:408: 
+tests\test_daily_pick.py:409: 
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
-services.py:877: in run_daily_pick
+services.py:896: in run_daily_pick
     scored = _score_universe(tickers, patterns, mock, progress)
              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
-services.py:827: in _score_universe
+services.py:841: in _score_universe
     for i, s in enumerate(pool.map(one, tickers), 1):
                 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\_base.py:672: in result_iterator
@@ -60,7 +60,7 @@ services.py:827: in _score_universe
 ..\..\..\..\..\..\Programs\Python\Python315\Lib\concurrent\futures\thread.py:73: in run
     return fn(*args, **kwargs)
            ^^^^^^^^^^^^^^^^^^^
-services.py:817: in one
+services.py:830: in one
     d = analyst.gather(t, mock)
         ^^^^^^^^^^^^^^^^^^^^^^^
 _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _ _
@@ -71,7 +71,7 @@ a = ('AAA', True), k = {}
 >       raise TimeoutError("data source down")
 E       TimeoutError: data source down
 
-tests\test_daily_pick.py:405: TimeoutError
+tests\test_daily_pick.py:406: TimeoutError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_day_always_ends_even_when_all_data_fails
-1 failed in 0.99s
+1 failed in 0.87s
