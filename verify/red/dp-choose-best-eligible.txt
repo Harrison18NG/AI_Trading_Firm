@@ -42,4 +42,4 @@ tests\test_daily_pick.py:175: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_choose_postcondition_exhaustive - Asser...
 FAILED tests/test_daily_pick.py::test_exclusions_earnings_cooldown_coverage_errors
-2 failed, 2 passed in 0.19s
+2 failed, 2 passed in 0.16s
