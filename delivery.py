@@ -87,8 +87,8 @@ def email_message(message, cfg):
     return msg
 
 
-def write_outbox(message, folder=OUTBOX):
-    folder = Path(folder)
+def write_outbox(message, folder=None):
+    folder = Path(folder or OUTBOX)   # looked up at call time (tests point OUTBOX elsewhere)
     folder.mkdir(parents=True, exist_ok=True)
     stem = f"{message['date']}_{re.sub(r'[^A-Za-z0-9]', '', message.get('ticker') or 'nopick')}"
     paths = {"html": folder / f"{stem}.html", "telegram": folder / f"{stem}_telegram.txt", "note": folder / f"{stem}.md"}
@@ -98,7 +98,7 @@ def write_outbox(message, folder=OUTBOX):
     return [str(p) for p in paths.values()]
 
 
-def deliver(message, settings, send=False, mock=False, transport=None, outbox=OUTBOX):
+def deliver(message, settings, send=False, mock=False, transport=None, outbox=None):
     """Write the outbox copy, then send to each configured channel only if send and not mock.
     Returns {"outbox": [...], "sent": [...], "errors": [...], "skipped": "<why nothing was sent>" | None}."""
     out = {"outbox": write_outbox(message, outbox), "sent": [], "errors": [], "skipped": None}

@@ -363,8 +363,15 @@ def _email_html(result, pick, near):
     approve = (f'<p style="background:#eef4fd;border-radius:8px;padding:10px 12px;margin:14px 0">An idea for '
                f'{_esc(pick["ticker"])} is waiting in <b>Approvals</b>. Nothing trades until you approve it.</p>'
                if result.get("idea_id") else "")
-    body = (head + f'<div style="padding:18px 22px;border:1px solid {line};border-top:0;border-radius:0 0 12px 12px">'
-            f'<h3 style="font-size:15px;margin:4px 0 6px;color:{ink}">Why it fits your research</h3>'
+    pull = ""
+    if matched_rows:
+        top = matched_rows[0]
+        pull = (f'<div style="margin:0 0 14px;padding:12px 14px;border-radius:10px;background:#eef7f0;'
+                f'border:1px solid #cfe8d5;font-style:italic;font-size:15px;line-height:1.5">'
+                f'“{_esc(excerpt(top["id"], top["sources"][0]["quote"], 160))}”<br><span style="font-style:normal;'
+                f'font-size:13px;color:{muted}">{_esc(top["sources"][0]["title"].split(":")[0])} · your research</span></div>')
+    body = (head + f'<div style="padding:18px 22px;border:1px solid {line};border-top:0;border-radius:0 0 12px 12px">' + pull
+            + f'<h3 style="font-size:15px;margin:4px 0 6px;color:{ink}">Why it fits your research</h3>'
             f'<table style="width:100%;border-collapse:collapse;font-size:14px">{"".join(rows)}</table>{miss_html}'
             + analyst + approve + _near_html(near, muted, line)
             + f'<h3 style="font-size:15px;margin:22px 0 6px;color:{ink}">The full analysis</h3>'

@@ -28,7 +28,7 @@ CSS = """
 .dp-miss { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: .86rem; }
 .dp-miss b { font-weight: 650; }
 .dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: nowrap; }
-@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; } .intro { display: none; } .st-key-dp_run button { width: 100%; } }
+@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; } .intro { display: none; } .tape { display: none; } .st-key-dp_run, .st-key-dp_run button { width: 100%; } }
 .dp-ring text { font-family: var(--mono); }
 .dp-fit { font-size: 1.02rem; line-height: 1.45; }
 .dp-fit b { color: var(--text); }
@@ -108,6 +108,13 @@ DOC_ICON = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke=
             '2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>')
 
 
+SAMPLE_MESSAGE = ("📈 <b>Daily pick · one stock</b>\nFits <b>7 of 11</b> patterns from your research\n\n"
+                  "✅ <b>Revenue growing fast</b>: 13.5%\n    <i>“Revenue growth of at least 12% a year shows demand is "
+                  "real.”</i> (your research)\n✅ <b>Analysts raising estimates</b>: yes\n\n🧠 <b>Analyst proposes BUY</b> · "
+                  "conviction 3/5\n📄 Full analysis attached.\n<i>Example. Your first pick arrives after you click Find "
+                  "today's pick.</i>")
+
+
 def _empty_html():
     """First run: what the agent does, in three steps, before there is any pick."""
     steps = [("Learns your research", "Finds the patterns that at least two of your documents share."),
@@ -158,7 +165,7 @@ def _pull_quote(rows):
         return ""
     r, src = best[0], best[0]["sources"][0]
     return (f'<blockquote class="dp-pull">“{T.esc(dp.excerpt(r["id"], src["quote"], 150))}”'
-            f'<span>{T.esc(src["title"])} · your research</span></blockquote>')
+            f'<span>{T.esc(src["title"].split(":")[0])} · your research</span></blockquote>')
 
 
 def _why_html(rows):
@@ -170,6 +177,7 @@ def _why_html(rows):
     for r in matched:
         cls, mark = ("ok", "✓") if r["matched"] else (("no", "✕") if r["matched"] is False else ("na", "?"))
         src = r["sources"][0]
+        pulled = r is matched[0]          # its sentence is the pull-quote right above: don't print it twice
         titles = [x["title"] for x in r["sources"]]
         src_line = "From " + " · ".join(f"<b>{T.esc(t)}</b>" for t in titles[:2]) + (
             f" +{len(titles) - 2} more" if len(titles) > 2 else "")
@@ -178,8 +186,10 @@ def _why_html(rows):
             f'<div class="dp-top"><span class="dp-label">{T.esc(r["label"])}</span>'
             f'<span class="dp-val">{T.esc(r["shown"])}</span></div>'
             f'<div class="dp-rule">{T.esc(r["rule"][:1].upper() + r["rule"][1:])}</div>'
-            f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><div class="dp-from">{src_line}</div></div>'
-            "</div></div>")
+            + (f'<div class="dp-quote"><span class="dp-rule">Quoted above.</span><div class="dp-from">{src_line}</div></div>'
+               if pulled else
+               f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><div class="dp-from">{src_line}</div></div>')
+            + "</div></div>")
     miss = ""
     if missed or nodata:
         chips = "".join(f'<span class="dp-chip" title="{T.esc(r["rule"])}">✕ {T.esc(r["label"])} · {T.esc(r["shown"])}</span>'
@@ -222,7 +232,11 @@ def page():
     history = common.quiet(svc.pick_history, mock, 30) or []
     p = today or (history[0] if history else None)
     if not p:
-        st.markdown(_empty_html(), unsafe_allow_html=True)
+        a, b = st.columns([1.55, 1], gap="large")
+        a.markdown(_empty_html(), unsafe_allow_html=True)
+        with b:
+            st.markdown('<div class="dp-h" style="margin-top:0">What lands on your phone</div>', unsafe_allow_html=True)
+            st.markdown(_phone(SAMPLE_MESSAGE, None, "every morning"), unsafe_allow_html=True)
         _tabs(None, mock, status)
         return
     if not today:

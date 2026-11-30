@@ -341,3 +341,71 @@ def test_excerpt_is_part_of_its_own_quote_and_about_its_signal():
             if len(s["quote"]) > 90 and any(pbk.mentions(pbk.BY_ID[p["id"]], c) for c in [core]):
                 assert pbk.mentions(pbk.BY_ID[p["id"]], core)   # the clause that names the signal
     assert dp._short("one two three four five", 12) == "one two…"
+
+
+# --------------------------------------------------------------------------
+# Exhaustive models (the verification ledger: verify/ledger.tsv)
+# --------------------------------------------------------------------------
+CHANNEL_SETS = {"none": {"telegram": {}, "email": {}}, "telegram": {**SETTINGS, "email": {}},
+                "email": {**SETTINGS, "telegram": {}}, "both": SETTINGS}
+
+
+def test_send_precondition_exhaustive(tmp_path):
+    """Every (send, mock, channels) state: a channel receives the message iff send AND not mock AND it is set up."""
+    import delivery
+
+    states = 0
+    for send, mock, (name, settings) in itertools.product((False, True), (False, True), CHANNEL_SETS.items()):
+        t = FakeTransport()
+        out = delivery.deliver(dp.compose(_result()), settings, send=send, mock=mock, transport=t, outbox=tmp_path)
+        want = delivery.configured(settings) if (send and not mock) else []
+        assert [c[0] for c in t.calls] == want == out["sent"], (send, mock, name)
+        assert len(out["outbox"]) == 3                     # the outbox copy is always written
+        states += 1
+    assert states == 16
+
+
+def test_choose_postcondition_exhaustive():
+    """Every combination of 3 tickers x score {0.5, 0.6, 0.7} x earnings soon x picked recently (12^3 = 1,728 states):
+    there is a pick iff some ticker is eligible, and the pick is the eligible one with the best (score, matches, name)."""
+    tickers = ("AAA", "BBB", "CCC")
+    options = list(itertools.product((0.5, 0.6, 0.7), (False, True), (False, True)))
+    states = 0
+    for combo in itertools.product(options, repeat=3):
+        scored = [_s(t, sc, 3, earnings_soon=e) for t, (sc, e, _) in zip(tickers, combo)]
+        recent = {t for t, (_, _, r) in zip(tickers, combo) if r}
+        pick, ranked = dp.choose(scored, recent)
+        eligible = [s for s in scored if s["score"] >= dp.MIN_SCORE and not s["earnings_soon"] and s["ticker"] not in recent]
+        if not eligible:
+            assert pick is None
+        else:
+            best = min(eligible, key=lambda s: (-s["score"], -s["n_matched"], s["ticker"]))
+            assert pick["ticker"] == best["ticker"] and pick["eligible"]
+        assert sum(r["eligible"] for r in ranked) == len(eligible)
+        states += 1
+    assert states == 1728
+
+
+def test_day_always_ends_even_when_all_data_fails(tmp_path, monkeypatch):
+    """Liveness: with every stock's data failing, the day still ends, with 'no pick' and an outbox message."""
+    import config
+    import db
+    import delivery
+    import services as svc
+    from agents import analyst
+
+    monkeypatch.setattr(db, "DB_PATH", tmp_path / "t.db")
+    monkeypatch.setattr(config, "BASE_DIR", tmp_path)
+    monkeypatch.setattr(delivery, "OUTBOX", tmp_path / "outbox")
+    monkeypatch.setattr(pbk, "PLAYBOOK_JSON", tmp_path / "pb.json")
+    monkeypatch.setattr(pbk, "PLAYBOOK_MD", tmp_path / "pb.md")
+    monkeypatch.setattr(svc, "_pick_universe", lambda: ["AAA", "BBB"])
+
+    def boom(*a, **k):
+        raise TimeoutError("data source down")
+
+    monkeypatch.setattr(analyst, "gather", boom)
+    r = svc.run_daily_pick(mock=True, date="2026-12-01")
+    assert r["status"] == "no_pick" and r["idea_id"] is None
+    assert all(x["why_not"] == "data unavailable" for x in r["payload"]["ranked"])
+    assert (tmp_path / "outbox").exists() and list((tmp_path / "outbox").iterdir())
