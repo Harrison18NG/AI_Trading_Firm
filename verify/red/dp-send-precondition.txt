@@ -10,7 +10,7 @@ F..                                                                      [100%]
 ================================== FAILURES ===================================
 ______________________ test_send_precondition_exhaustive ______________________
 
-tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-106/test_send_precondition_exhaust0')
+tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-114/test_send_precondition_exhaust0')
 
     def test_send_precondition_exhaustive(tmp_path):
         """Every (send, mock, channels) state: a channel receives the message iff send AND not mock AND it is set up."""
@@ -31,4 +31,4 @@ E             Use -v to get more diff
 tests\test_daily_pick.py:363: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_send_precondition_exhaustive - Assertio...
-1 failed, 2 passed in 1.57s
+1 failed, 2 passed in 1.62s

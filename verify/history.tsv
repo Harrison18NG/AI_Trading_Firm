@@ -88,3 +88,5 @@ ts	id	event	commit	hash	note	result
 2026-11-30T05:58:41Z	dp-matched-iff-rule	run	d1f386d	8716daf9ed663f34	exit 0, 0.4 s	holds
 2026-11-30T05:58:41Z	dp-choose-best-eligible	sync	d1f386d	8716daf9ed663f34	Read the round 3 diff of agents/daily_pick.py: only compose() changed (Telegram quotes under the top 3 reasons, no +N, no weight wording) and a constant; check(), score() and choose() are untouched, so the property still describes the code	holds
 2026-11-30T05:58:41Z	dp-choose-best-eligible	run	d1f386d	8716daf9ed663f34	exit 0, 0.4 s	holds
+2026-11-30T06:15:28Z	dp-one-pick-per-day	run	436712b	a3148ca42cd09026	exit 0, 6 s	holds
+2026-11-30T06:15:35Z	dp-day-ends	run	436712b	a3148ca42cd09026	exit 0, 1.1 s	holds

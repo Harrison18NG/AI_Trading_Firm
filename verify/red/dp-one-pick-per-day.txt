@@ -10,8 +10,8 @@ F....                                                                    [100%]
 ================================== FAILURES ===================================
 _______________________ test_daily_pick_end_to_end_mock _______________________
 
-tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-108/test_daily_pick_end_to_end_moc0')
-monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001174CB276F0>
+tmp_path = WindowsPath('C:/Users/hoand/AppData/Local/Temp/pytest-of-hoand/pytest-116/test_daily_pick_end_to_end_moc0')
+monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001549DC936F0>
 
     def test_daily_pick_end_to_end_mock(tmp_path, monkeypatch):
         import config
@@ -35,10 +35,10 @@ monkeypatch = <_pytest.monkeypatch.MonkeyPatch object at 0x000001174CB276F0>
 >       assert again.get("reused") and again["id"] == r["id"]     # one pick per day
         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 E       AssertionError: assert (None)
-E        +  where None = <built-in method get of dict object at 0x000001174C4A96C0>('reused')
-E        +    where <built-in method get of dict object at 0x000001174C4A96C0> = {'id': 2, 'created_at': '2026-11-30T05:58:34+00:00', 'pick_date': '2026-11-30', 'mock': 1, ...}.get
+E        +  where None = <built-in method get of dict object at 0x00000154CE8AE080>('reused')
+E        +    where <built-in method get of dict object at 0x00000154CE8AE080> = {'id': 2, 'created_at': '2026-11-30T06:15:21+00:00', 'pick_date': '2026-11-30', 'mock': 1, ...}.get
 
 tests\test_daily_pick.py:282: AssertionError
 =========================== short test summary info ===========================
 FAILED tests/test_daily_pick.py::test_daily_pick_end_to_end_mock - AssertionE...
-1 failed, 4 passed in 5.86s
+1 failed, 4 passed in 6.13s
