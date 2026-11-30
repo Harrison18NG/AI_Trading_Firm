@@ -634,3 +634,12 @@ def test_history_shows_one_row_per_day_the_latest_run(day):
     hist = svc.pick_history(mock=True)
     assert [h["pick_date"] for h in hist] == ["2026-12-02", "2026-12-01"]
     assert hist[1]["id"] == again["id"]
+
+
+def test_calling_the_other_side_weak_agrees_with_the_rule_but_sets_no_threshold():
+    a = pbk.Doc("a.md", "A", "Buy above the 200-day moving average. Revenue growth of at least 20% a year.")
+    b = pbk.Doc("b.md", "B", "Stocks trading below the 200-day moving average are weak. Revenue growth below 5% is a red flag.")
+    pb = pbk.extract_playbook([a, b])
+    got = {p["id"]: p for p in pb["patterns"]}
+    assert got["above_200d"]["weight"] == 2 and got["revenue_growth"]["weight"] == 2
+    assert got["revenue_growth"]["threshold"] == 20.0 and pb["conflicting"] == []

@@ -441,7 +441,7 @@ def cmd_daily_pick(mock=False, send=False, force=False, auto=False, test=False):
     if r["status"] == "failed":   # a data outage: nothing saved or sent, the next run tries again
         sys.exit(pay["error"])
     if r.get("reused"):
-        print(f"Today's pick already exists (#{r['id']}). Use --force to pick again.")
+        print(f"Today's pick already exists (daily pick #{r['id']}). Use --force to pick again.")
     if r["status"] == "skipped":
         print(f"\nNo pick today: {pay.get('skip_reason')} The last pick stands; nothing was sent.")
         return

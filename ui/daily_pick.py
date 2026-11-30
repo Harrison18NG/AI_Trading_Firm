@@ -228,7 +228,7 @@ def _why_html(rows):
             f'<div class="dp-top"><span class="dp-label">{T.esc(r["label"])}</span>'
             f'<span class="dp-val">{T.esc(r["shown"])}</span></div>'
             f'<div class="dp-rule">{T.esc(r["rule"][:1].upper() + r["rule"][1:])}</div>'
-            + (f'<div class="dp-quote"><span class="dp-rule">Quoted above.</span><div class="dp-from">{src_line}</div></div>'
+            + (f'<div class="dp-quote"><span class="dp-rule">Same quote as above.</span><div class="dp-from">{src_line}</div></div>'
                if pulled else
                f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><div class="dp-from">{src_line}</div></div>')
             + "</div></div>")
@@ -497,7 +497,8 @@ def _history_and_setup(mock, status):
         st.markdown(
             "1. In Telegram, open **@BotFather**, send `/newbot`, pick a name. Copy the **token** it gives you.\n"
             "2. Open your new bot and send it any message (e.g. *hi*).\n"
-            "3. In a browser open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `\"chat\":{\"id\": …}`.\n"
+            "3. In a browser open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `\"chat\":{\"id\": …}` "
+            "(an empty `result` means: send the bot a message first, then reload).\n"
             "4. Add to `.env`: `TELEGRAM_BOT_TOKEN=…` and `TELEGRAM_CHAT_ID=…`, then restart the app.")
     with st.expander("How to connect email (Gmail app password)", icon=":material/mail:"):
         st.markdown(

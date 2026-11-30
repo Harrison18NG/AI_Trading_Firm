@@ -231,6 +231,8 @@ UP = re.compile(r"\b(above|over|at least|more than|higher than|greater than|exce
                 r"raising|strong|stronger|high|higher|beat(s|ing)?)\b")
 DOWN = re.compile(r"\b(below|under|beneath|at most|less than|lower than|falling|negative|downward|down|cut|cutting|weak|"
                   r"weaker|low|lower|beaten-down|oversold|overbought)\b")
+# a judgement that the opposite side is bad ("trading below the 200-day average are weak") agrees with the rule
+BAD = re.compile(r"\b(weak|weaker|bad|poor|risky|dangerous|broken|ugly|red flag|warning sign|avoid|sell|trap)\b")
 _STOP = re.compile(r"\b(and|or|with|while|but)\b|,")
 
 
@@ -280,6 +282,10 @@ def stance(signal, clause):
     hit = _hit(signal, clause)
     if not hit:
         return None
+    if signal.direction in ("up", "down"):
+        lean = _lean(signal, clause, hit)
+        if lean and lean != signal.direction and BAD.search(clause.lower()):
+            return "for-inverse"   # support, but its number is about the other side: never used as a threshold
     if _negated(clause, hit):
         return "negated"
     if signal.direction == "range":
@@ -295,13 +301,13 @@ def stance(signal, clause):
 def mentions(signal, sentence):
     """True if some clause of the sentence describes the signal the way the rule means it (not negated, not leaning
     the other way)."""
-    return any(stance(signal, c) in ("for", "for+") for c in clauses(sentence))
+    return any(stance(signal, c) in ("for", "for+", "for-inverse") for c in clauses(sentence))
 
 
 def against(signal, sentence):
     """True if the sentence talks about the signal only to lean the other way."""
     st = [stance(signal, c) for c in clauses(sentence)]
-    return "against" in st and not ({"for", "for+"} & set(st))
+    return "against" in st and not ({"for", "for+", "for-inverse"} & set(st))
 
 
 def touches(signal, sentence):

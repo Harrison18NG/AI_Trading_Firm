@@ -641,14 +641,22 @@ It is sent only when you ask (`--send`, the page's *Send now*, or `DAILY_PICK_SE
 **and** a channel is set up, **and** it is not mock mode.
 - **Telegram (free, 2 minutes):** open **@BotFather** in Telegram, send `/newbot`, and copy the token. Send your new
   bot any message. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy your chat id. Add both to `.env`:
-  `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`.
+  `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`. If `getUpdates` shows `"result":[]`, send the bot a message
+  first and reload.
 - **Email (Gmail):** turn on 2-step verification, create an **App password**, then add `SMTP_HOST=smtp.gmail.com`,
   `SMTP_PORT=465`, `SMTP_USER=you@gmail.com`, `SMTP_PASSWORD=<app password>` and `EMAIL_TO=you@gmail.com`.
 - Check the setup with `python main.py daily-pick --test` (or *Send a test message* on the page).
 - `DAILY_PICK_STYLE=short` sends only the top 3 reasons (default `full`: every reason with its quote). The email and
   the attached note are always complete.
 
-**Every morning:** `run_daily.bat` runs `daily-pick --auto` after Research and Risk.
+**Every morning:** `run_daily.bat` runs `daily-pick --auto` after Research and Risk. Schedule it with Windows Task
+Scheduler on weekday mornings; tick *Run task as soon as possible after a scheduled start is missed* so a sleeping
+laptop catches up. A day with no new US trading session (weekend, holiday) is *skipped* and nothing is sent.
+
+**Not yet run live:** everything above is tested in mock mode and with fake Telegram/email transports. The real
+Analyst call, real sends and `playbook --ai` have not been run against the live services yet. Do one supervised run
+first: `daily-pick --test`, then `daily-pick --send`, then `playbook --ai --dry-run` and, if the cost is fine,
+`playbook --ai`.
 
 **Commands:**
 ```
