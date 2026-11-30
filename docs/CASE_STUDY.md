@@ -119,4 +119,4 @@ possible to test everything for free. CI runs the 270-plus tests and lint on eve
 
 *Paper trading with simulated money. Education only: not financial advice. Code:
 [github.com/Harrison18NG/AI_Trading_Firm](https://github.com/Harrison18NG/AI_Trading_Firm) · live demo:
-[<your-app>.streamlit.app](https://<your-app>.streamlit.app)*
+[aitradingfirm-demo.streamlit.app](https://aitradingfirm-demo.streamlit.app)*

@@ -26,8 +26,8 @@ could spend your money.
      are ever added by mistake.
 5. Click **Deploy**. The first build installs `requirements.txt` and takes 2–4 minutes.
 6. Open the app. You should see the blue "Live demo" banner, and a full Morning brief within a few seconds.
-7. Copy the app URL into the README: replace both `https://<your-app>.streamlit.app` links (the badge and
-   "Try the live demo"). Commit and push.
+7. Put the app URL into the README (the "Live demo" badge and the "Try the live demo" link). The live demo is
+   https://aitradingfirm-demo.streamlit.app
 
 ## Good to know
 - **Sleeping:** free apps go to sleep after a few days without visitors. The first visitor then clicks "Yes, get

@@ -6,7 +6,7 @@ that measures whether the AI actually beats the market (and me).**
 [![Tests](https://github.com/Harrison18NG/AI_Trading_Firm/actions/workflows/tests.yml/badge.svg)](https://github.com/Harrison18NG/AI_Trading_Firm/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
-[![Live demo](https://img.shields.io/badge/live%20demo-Streamlit-ff4b4b)](https://<your-app>.streamlit.app)
+[![Live demo](https://img.shields.io/badge/live%20demo-Streamlit-ff4b4b)](https://aitradingfirm-demo.streamlit.app)
 [![Track record](https://img.shields.io/badge/track%20record-vs%20S%26P%20500-0a7d1e)](https://harrison18ng.github.io/AI_Trading_Firm/track-record/)
 
 > **Paper trading only.** Simulated money on an Alpaca paper account. This is an education and engineering project,
@@ -18,7 +18,7 @@ that measures whether the AI actually beats the market (and me).**
 | **Bull vs Bear debate, fact-checked** | **Insights: is the AI overconfident?** |
 | ![Debate](docs/screenshots/debate-dark.png) | ![Insights](docs/screenshots/insights-light.png) |
 
-**[Try the live demo](https://<your-app>.streamlit.app)**: synthetic data, no sign-up, no keys.
+**[Try the live demo](https://aitradingfirm-demo.streamlit.app)**: synthetic data, no sign-up, no keys.
 
 ## Why I built this
 
