@@ -50,6 +50,12 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   `analytics/eval_sets.py` (evals/sets/*.json, only demo.json tracked), `analytics/tournament.py` (contestants from
   evals/contestants.yaml, runners reusing agent parsers, MockLLM, estimate/cap, scoring, report). Real tournaments
   cost money: always --dry-run first and get the user's OK. UI `ui/model_lab.py` never runs a tournament.
+- Daily pick: `agents/playbook.py` (SIGNALS catalogue; extract_playbook from research_docs/ or samples: pattern =
+  >= 2 docs, verbatim quotes, untestable ideas listed), `agents/playbook_ai.py` (optional Claude read, code-validated,
+  cost first), `agents/daily_pick.py` (values/check/score/choose/compose; pure), `delivery.py` (outbox always; Telegram/
+  SMTP only if send and configured and not mock; injectable transport). services.run_daily_pick (one per Perth day,
+  idea only on BUY as pending_risk, source 'playbook'). UI `ui/daily_pick.py`. research_docs/* is git-ignored
+  except samples/ + README. Tests: tests/test_daily_pick.py.
 - Demo / live demo: `python main.py demo-seed [--reset]` (services.demo_seed) writes ~6 months of labelled MOCK data
   (`analytics/demo.seed_ideas` + mock agent runs); paper data (mock=0) is never touched. `config.demo_locked()` (no keys
   or DEMO_MODE=1) locks the app in mock mode with a banner and auto-seeds (Streamlit Cloud: docs/DEPLOY.md).
@@ -66,7 +72,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|demo-seed [--reset]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|demo-seed [--reset]|playbook [--ai]|daily-pick [--send|--test]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 

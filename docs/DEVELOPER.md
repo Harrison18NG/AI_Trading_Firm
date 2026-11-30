@@ -110,6 +110,8 @@ Screenshots: `python tools/screenshots.py` (with the app running on port 8765; n
    python main.py publish    # build the public track record in docs/track-record (--push to GitHub, --demo to try)
    python main.py tournament --set demo --dry-run   # Model lab: estimated cost; --mock for a free fake run
    python main.py leaderboard                       # the latest tournament's ranking
+   python main.py playbook   # learn the playbook from research_docs/ (free; --ai lets Claude read it)
+   python main.py daily-pick # today's one pick from your research (--send to Telegram/email)
    python main.py demo-seed  # fill mock mode with ~6 months of labelled demo data (--reset to start again)
    python main.py ideas      # see the log
    python main.py rules      # see the current risk rules
@@ -598,6 +600,56 @@ test database (`tools/seed_ask_db.py`). `python tools/eval_ask.py` runs them aga
 Latest run (2026-11-29, claude-haiku-5-5): **25/25 = 100%**, avg **US$0.00019** and **2.3 s** per question.
 The questions were written alongside the schema notes, so expect real-world accuracy to be lower; your 👍/👎 are the
 real test.
+
+## Daily pick (one stock a day from your research, to Telegram or email)
+
+**Desk › Daily pick**, or `python main.py daily-pick` (add `--mock` to try it for free).
+
+**1. Your research becomes a playbook.**
+- Put your research in `research_docs/`: Markdown, text, or PDF (PDF needs `pip install pypdf`). Until you add your
+  own, the five SAMPLE notes in `research_docs/samples/` are used.
+- `python main.py playbook` reads every document and keeps the **patterns that at least two documents share**, using
+  only signals the firm's data can test (`agents/playbook.SIGNALS`, 17 of them: trend, momentum, RSI, earnings beats,
+  estimate revisions, growth, ROE, margins and P/E vs peers, debt, insider buying, analyst rating, volatility...).
+- Each pattern shows the documents and the exact sentence it came from (verbatim). A number your documents state
+  ("revenue growth of at least 12%") becomes the threshold, within a safe range. Ideas no signal can test ("a durable
+  moat") are listed as *not checkable*, never guessed. It's free (code, no AI). Switch patterns on/off on the page.
+- Optional: `python main.py playbook --ai` lets Claude read the documents (better at prose). It shows the cost first
+  (about US$0.03 for the samples), refuses above US$1, and code still drops any quote that isn't word for word.
+
+**2. Every day: one pick.**
+- The screener scores the watchlist plus the companies in `peers.json` (about 40 US stocks, no ETFs; set your own with
+  `DAILY_PICK_UNIVERSE`). Fit = the playbook weight a stock meets, out of the weight it has data for.
+- The pick is the best fit **at or above 60%**, with data for half the patterns, no earnings in the next 3 trading days,
+  and not picked in the last 5 days. If nothing qualifies, the day says **No pick today** (no forced pick).
+- The Analyst writes the full note. If it proposes a BUY, a `pending_risk` idea is created (source *Daily pick*), and
+  it goes through Risk and **your approval** like every other idea. Nothing trades by itself.
+- One pick per day: running it again the same day returns the same pick (`--force` to redo it).
+- Cost: free in mock mode; about **US$0.04 a day** in paper mode (the Analyst note).
+
+**3. Delivery.** The message always goes to `reports/outbox/` and the page shows it (a phone preview and the email).
+It is sent only when you ask (`--send`, the page's *Send now*, or `DAILY_PICK_SEND=true` for the morning batch),
+**and** a channel is set up, **and** it is not mock mode.
+- **Telegram (free, 2 minutes):** open **@BotFather** in Telegram, send `/newbot`, and copy the token. Send your new
+  bot any message. Open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy your chat id. Add both to `.env`:
+  `TELEGRAM_BOT_TOKEN=...` and `TELEGRAM_CHAT_ID=...`.
+- **Email (Gmail):** turn on 2-step verification, create an **App password**, then add `SMTP_HOST=smtp.gmail.com`,
+  `SMTP_PORT=465`, `SMTP_USER=you@gmail.com`, `SMTP_PASSWORD=<app password>` and `EMAIL_TO=you@gmail.com`.
+- Check the setup with `python main.py daily-pick --test` (or *Send a test message* on the page).
+- `DAILY_PICK_STYLE=short` sends only the top 3 reasons (default `full`: every reason with its quote). The email and
+  the attached note are always complete.
+
+**Every morning:** `run_daily.bat` runs `daily-pick --auto` after Research and Risk.
+
+**Commands:**
+```
+python main.py playbook [--ai [--dry-run]]
+python main.py daily-pick [--mock] [--send] [--force] [--test]
+```
+
+**What it can't do:** it can only check the signals in its catalogue. Ideas that need paid or news data are listed,
+not checked. It proposes long ideas only. It never approves or places a trade. Your research files and the generated
+playbook stay out of git, because the repository is public.
 
 ## Morning automation (Windows Task Scheduler)
 

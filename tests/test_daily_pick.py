@@ -328,3 +328,16 @@ def test_ai_refine_with_a_fake_model_and_estimate():
     assert [p["id"] for p in pb["patterns"]] == ["above_200d"] and pb["method"] == "ai"
     est = playbook_ai.estimate(docs(), model="claude-sonnet-5-5")
     assert est["cost"] > 0 and est["input_tokens"] > 100 and not est["truncated"]
+
+
+def test_excerpt_is_part_of_its_own_quote_and_about_its_signal():
+    pb = pbk.extract_playbook(pbk.load_docs(folder=pbk.SAMPLES_DIR.parent / "_none_", samples=pbk.SAMPLES_DIR)[0])
+    for p in pb["patterns"]:
+        for s in p["sources"]:
+            e = dp.excerpt(p["id"], s["quote"], 90)
+            core = e.strip("…")
+            assert core in pbk.normalize(s["quote"])            # never borrowed from another sentence
+            assert len(e) <= 92 and not core.endswith((" the", " a", " of"))
+            if len(s["quote"]) > 90 and any(pbk.mentions(pbk.BY_ID[p["id"]], c) for c in [core]):
+                assert pbk.mentions(pbk.BY_ID[p["id"]], core)   # the clause that names the signal
+    assert dp._short("one two three four five", 12) == "one two…"

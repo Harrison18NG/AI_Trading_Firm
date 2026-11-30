@@ -15,7 +15,7 @@ from ui import theme as T
 
 CSS = """
 <style>
-.dp-hero { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+.dp-hero { margin-top: 14px; background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
            position: relative; overflow: hidden; }
 .dp-hero:before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
                   background: linear-gradient(90deg, var(--up), var(--accent)); }
@@ -80,12 +80,23 @@ CSS = """
 """
 
 
+def _bar_tick(bar, r):
+    """A short tick across the ring at the pick bar (e.g. 60%), so a muted ring can't read as a pass."""
+    import math
+
+    a = math.radians(bar * 360 - 90)
+    x1, y1 = 50 + (r - 8) * math.cos(a), 50 + (r - 8) * math.sin(a)
+    x2, y2 = 50 + (r + 8) * math.cos(a), 50 + (r + 8) * math.sin(a)
+    return (f'<line x1="{x1:.1f}" y1="{y1:.1f}" x2="{x2:.1f}" y2="{y2:.1f}" stroke="var(--text)" '
+            f'stroke-width="2.5" stroke-linecap="round"><title>pick bar {bar:.0%}</title></line>')
+
+
 DOC_ICON = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" '
             'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 '
             '2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>')
 
 
-def _ring(score, matched, checked, size=104, muted=False):
+def _ring(score, matched, checked, size=104, muted=False, bar=None):
     """An SVG fit ring: share of the playbook's weight this stock meets."""
     r, c = 42, 2 * 3.14159 * 42
     dash = max(0.0, min(1.0, score)) * c
@@ -95,7 +106,8 @@ def _ring(score, matched, checked, size=104, muted=False):
             f'<circle class="dp-arc" cx="50" cy="50" r="{r}" fill="none" stroke="{"var(--muted)" if muted else "var(--up)"}" '
             f'stroke-width="9" stroke-linecap="round" style="--dash:{dash:.1f};--circ:{c:.1f}" '
             f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
-            f'<text x="50" y="55" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">{score:.0%}</text>'
+            + (_bar_tick(bar, r) if bar else '')
+            + f'<text x="50" y="55" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">{score:.0%}</text>'
             f'<text x="50" y="71" text-anchor="middle" font-size="13" fill="var(--muted)">fit</text></svg>')
 
 
@@ -153,7 +165,7 @@ def page():
     st.markdown(CSS, unsafe_allow_html=True)
     mock = common.is_mock()
     common.page_intro("Daily pick", "One stock a day that fits the patterns in YOUR research, with the full analysis, "
-                                    "sent to Telegram or email. It never trades: an idea still needs your approval.",
+                                    "sent to Telegram or email. It never trades. You approve every idea.",
                       "m7-04-why-you-approve")
     actions = T.page_header("Daily pick", "One stock a day that fits your research, sent to your phone.")
     status = svc.delivery_status()
@@ -187,11 +199,12 @@ def _hero(p, mock, status):
     with left:
         if not pick:
             best = next((r for r in pay.get("ranked", []) if not r.get("error")), None)
-            closest = f"<b>{T.esc(best['ticker'])}</b> at {best['score']:.0%}" if best else "—"
-            ring = _ring(best["score"], best["n_matched"], best["n_checked"], muted=True) if best else ""
+            closest = (f"<b>{T.esc(best['ticker'])}</b> at {best['score']:.0%} vs the {dp.MIN_SCORE:.0%} bar"
+                       if best else "—")
+            ring = _ring(best["score"], best["n_matched"], best["n_checked"], muted=True, bar=dp.MIN_SCORE) if best else ""
             why = f" ({T.esc(best['why_not'])})" if best and best.get("why_not") else ""
             st.markdown(f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}</div>'
-                        f'<div class="dp-row">{ring}<div><div class="dp-ticker" style="font-size:1.8rem">No pick today</div>'
+                        f'<div class="dp-row">{ring}<div><div style="font-size:1.8rem;font-weight:800;letter-spacing:-.01em">No pick today</div>'
                         f'<div class="dp-fit" style="margin-top:8px">No stock fits your research well enough. The bar '
                         f'is {dp.MIN_SCORE:.0%}. Closest: {closest}{why}.</div><div class="dp-rule" style="margin-top:6px">'
                         f'A forced pick would break your own rules, so the agent sends this note instead.</div>'

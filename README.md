@@ -33,6 +33,8 @@ learned investing: the app teaches the concepts it uses.
 - **Research** reads market data, headlines and a rule-based market regime, then proposes ideas with a 1–5
   conviction and cited evidence.
 - **Analyst** writes a deep dive on any ticker, using peers, earnings, technicals and ownership.
+- **Daily pick** learns the patterns your own research documents share, picks one stock a day that fits
+  them, quoting your documents as the reasons, and sends it with a full analysis to Telegram or email.
 - **Bull vs Bear debate:** two AI debaters argue, code fact-checks every cited number, and a judge decides.
 - **Risk** (plain code) sizes and filters every idea against my rules. **Execution** sends orders to the paper
   account. **Performance** scores everything. **Reporting** writes daily and weekly summaries.

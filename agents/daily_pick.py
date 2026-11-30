@@ -173,8 +173,36 @@ def _esc(s):
 
 
 def _short(s, n):
+    """At most n characters, cut at a word boundary (never mid-word)."""
     s = " ".join(str(s).split())
-    return s if len(s) <= n else s[:n - 1].rstrip() + "…"
+    if len(s) <= n:
+        return s
+    words = s[:n - 1].rsplit(" ", 1)[0].rstrip(",;:·- ").split(" ")
+    while len(words) > 1 and words[-1].lower() in _DANGLING:   # never end on "the", "of", "with" ...
+        words.pop()
+    cut = " ".join(words).rstrip(",;:·- ")
+    return (cut or s[:n - 1]) + "…"
+
+
+_DANGLING = {"the", "a", "an", "of", "to", "and", "or", "with", "in", "on", "for", "at", "by", "from", "its", "their",
+             "is", "are", "be", "that", "as"}
+
+
+def excerpt(pattern_id, quote, n=120):
+    """The part of a quote that is about this pattern: the clause that names the signal (a long sentence often
+    covers two ideas), trimmed at a word boundary. Always taken from the quote itself, never from another reason."""
+    from agents import playbook as pbk
+
+    q = " ".join(str(quote).split())
+    if len(q) <= n:
+        return q
+    sig = pbk.BY_ID.get(pattern_id)
+    if sig:
+        parts = [x.strip() for x in re.split(r";|:|, and |, while |, so ", q) if x.strip()]
+        hit = next((x for x in parts if pbk.mentions(sig, x)), None)
+        if hit:
+            return ("" if q.startswith(hit) else "…") + _short(hit, n)
+    return _short(q, n)
 
 
 def md_to_html(md):
@@ -243,7 +271,7 @@ def compose(result, style="full"):
         more = f" +{len(r['sources']) - 1}" if len(r["sources"]) > 1 else ""
         lines.append(f"✅ <b>{_esc(r['label'])}</b>: {_esc(r['shown'])}")
         if style != "short" and not repeat:
-            lines.append(f"    <i>“{_esc(_short(s['quote'], 110))}”</i> ({_esc(_short(s['title'], 40))}{more})")
+            lines.append(f"    <i>“{_esc(excerpt(r['id'], s['quote'], 110))}”</i> ({_esc(_short(s['title'], 44))}{more})")
     if style == "short" and len(matched) > len(shown_rows):
         lines.append(f"…and {len(matched) - len(shown_rows)} more")
     if missed and style != "short":
@@ -297,20 +325,33 @@ def _email_html(result, pick, near):
              f'<div style="color:#c9ced6;margin-top:2px">Fits <b style="color:#fff">{pick["n_matched"]} of '
              f'{pick["n_checked"]}</b> patterns from your research · {pct}% of the weight</div>{bar}</div>')
     rows = []
-    ordered = (sorted((r for r in pick["rows"] if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
-               + [r for r in pick["rows"] if r["matched"] is False] + [r for r in pick["rows"] if r["matched"] is None])
-    for r in ordered:
-        mark, col = ("✓", green) if r["matched"] else (("✗", red) if r["matched"] is False else ("?", muted))
+    matched_rows = sorted((r for r in pick["rows"] if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
+    misses = [r for r in pick["rows"] if not r["matched"]]
+
+    def badge(ch, bg, fg):
+        return (f'<span style="display:inline-block;width:20px;height:20px;line-height:20px;border-radius:50%;'
+                f'background:{bg};color:{fg};text-align:center;font-weight:800;font-size:12px;'
+                f'font-family:Arial,sans-serif">{ch}</span>')
+
+    for r in matched_rows:
         src = r["sources"][0]
         more = f" + {len(r['sources']) - 1} more" if len(r["sources"]) > 1 else ""
         rows.append(
-            f'<tr><td style="padding:9px 6px;border-bottom:1px solid {line};color:{col};font-weight:700;width:18px;'
-            f'vertical-align:top">{mark}</td><td style="padding:9px 6px;border-bottom:1px solid {line}">'
-            f'<b>{_esc(r["label"])}</b> <span style="color:{muted}">({_esc(r["rule"])})</span><br>'
-            f'<span style="color:{muted};font-size:13px"><i>“{_esc(_short(src["quote"], 160))}”</i> · '
-            f'{_esc(src["title"])}{more}</span></td>'
-            f'<td style="padding:9px 6px;border-bottom:1px solid {line};text-align:right;white-space:nowrap;'
+            f'<tr><td style="padding:10px 6px;border-bottom:1px solid {line};width:24px;vertical-align:top">'
+            f'{badge("&#10003;", "#e3f2e6", green)}</td><td style="padding:10px 6px;border-bottom:1px solid {line}">'
+            f'<b>{_esc(r["label"])}</b><br><span style="color:{muted};font-size:13px">{_esc(r["rule"])}</span><br>'
+            f'<span style="color:#3a4049;font-size:14px;line-height:1.5"><i>“{_esc(src["quote"])}”</i></span><br>'
+            f'<span style="color:{muted};font-size:13px">From {_esc(src["title"])}{more}</span></td>'
+            f'<td style="padding:10px 6px;border-bottom:1px solid {line};text-align:right;white-space:nowrap;'
             f'font-family:Consolas,monospace;vertical-align:top">{_esc(r["shown"])}</td></tr>')
+    miss_html = ""
+    if misses:
+        chips = "".join(
+            f'<span style="display:inline-block;margin:6px 6px 0 0;padding:2px 10px 2px 4px;border:1px solid {line};'
+            f'border-radius:99px;font-size:13px">{badge("&#10005;", "#fbe9e9", red) if r["matched"] is False else "? "} '
+            f'{_esc(r["label"])} · {_esc(r["shown"])}</span>' for r in misses)
+        miss_html = (f'<div style="margin-top:12px;padding:10px 12px;background:#f6f7f9;border-radius:10px">'
+                     f'<b>Not matched ({len(misses)})</b><br>{chips}</div>')
     action = prop.get("action")
     pill = lambda t, c: (f'<span style="display:inline-block;border:1px solid {c};color:{c};border-radius:99px;'   # noqa: E731
                          f'padding:2px 10px;font-size:12px;margin-right:6px">{_esc(t)}</span>')
@@ -324,7 +365,7 @@ def _email_html(result, pick, near):
                if result.get("idea_id") else "")
     body = (head + f'<div style="padding:18px 22px;border:1px solid {line};border-top:0;border-radius:0 0 12px 12px">'
             f'<h3 style="font-size:15px;margin:4px 0 6px;color:{ink}">Why it fits your research</h3>'
-            f'<table style="width:100%;border-collapse:collapse;font-size:14px">{"".join(rows)}</table>'
+            f'<table style="width:100%;border-collapse:collapse;font-size:14px">{"".join(rows)}</table>{miss_html}'
             + analyst + approve + _near_html(near, muted, line)
             + f'<h3 style="font-size:15px;margin:22px 0 6px;color:{ink}">The full analysis</h3>'
             + md_to_html(result.get("note")) + _foot(muted) + "</div>")

@@ -4,6 +4,15 @@ The firm was built in steps on top of a working core: Research, Risk, human appr
 Reporting, plus the Streamlit control room. Each step had a written spec, a plan I approved, mock-mode tests and a
 regression check.
 
+## 11. Daily pick
+- A playbook learned from your research documents. Patterns need 2 or more documents, quotes are verbatim, and
+  ideas that can't be checked are listed. An optional AI refinement shows its cost first.
+- One stock a day: it screens about 40 stocks, gives no forced pick, and writes a full analysis. The pick becomes
+  a `pending_risk` idea that still needs approval.
+- Delivery by Telegram and/or email, with an outbox copy, a test message and a short or full style. Nothing is
+  sent unless you ask, a channel is set up, and it isn't mock mode.
+- New page, CLI commands and a morning batch step. Picks are scored like every other idea.
+
 ## 10. GitHub-ready
 - A secrets scan of the repo and its history (clean). The `.gitignore` is tightened.
 - `python main.py demo-seed` and "Load demo data": six months of labelled demo data.

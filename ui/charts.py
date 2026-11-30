@@ -418,10 +418,12 @@ def pattern_strength_chart(patterns, n_docs, height=HEIGHT["sm"]):
     fig = go.Figure(go.Bar(
         y=[x["label"] for x in d], x=[x["weight"] for x in d], orientation="h", name="Documents",
         marker_color=[p["accent"] if x.get("enabled", True) else _alpha(p["bar"], "66") for x in d], marker_line_width=0,
+        text=[f"{x['weight']} of {n_docs}" for x in d], textposition="outside", cliponaxis=False,
+        textfont=dict(family=MONO, size=12, color=p["muted"]),
         hovertemplate="%{y}: %{x} of " + str(n_docs) + " documents<extra></extra>"))
     _style(fig, height)
     fig.update_layout(hovermode="closest", bargap=0.35, margin=dict(l=8, r=16, t=8, b=8))
-    fig.update_xaxes(range=[0, max(n_docs, 1) + 0.3], dtick=1, showspikes=False, showgrid=True, gridcolor=p["grid"],
+    fig.update_xaxes(range=[0, max(n_docs, 1) + 0.8], dtick=1, showspikes=False, showgrid=True, gridcolor=p["grid"],
                      title_text="documents that describe it")
     fig.update_yaxes(side="left", type="category", tickfont=dict(size=12, color=p["text"]))
     return fig
