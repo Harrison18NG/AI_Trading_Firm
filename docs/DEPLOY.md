@@ -16,7 +16,7 @@ could spend your money.
 1. Go to **https://share.streamlit.io** and sign in with GitHub. Allow Streamlit to see your repositories.
 2. Click **Create app**, then **Deploy a public app from GitHub**.
 3. Fill in:
-   - **Repository:** `<github-user>/<repo>`
+   - **Repository:** `Harrison18NG/AI_Trading_Firm`
    - **Branch:** `main`
    - **Main file path:** `app.py`
    - **App URL:** choose a name, e.g. `ai-trading-firm-demo` (the address becomes `https://ai-trading-firm-demo.streamlit.app`).
@@ -55,9 +55,9 @@ could spend your money.
 2. Create an **empty public repository** on GitHub (no README or licence, to avoid conflicts).
 3. In this folder:
    ```
-   git remote add origin https://github.com/<github-user>/<repo>.git
+   git remote add origin https://github.com/Harrison18NG/AI_Trading_Firm.git
    git push -u origin main
    ```
 4. **Track record:** in the repository's **Settings › Pages**, choose Deploy from a branch: `main`, folder
-   `/docs`. Then add `PUBLISH_REPO_URL=https://github.com/<github-user>/<repo>` to your local `.env`.
-5. Replace the `<github-user>/<repo>` placeholders in `README.md` (badges and links), then commit and push.
+   `/docs`. Then add `PUBLISH_REPO_URL=https://github.com/Harrison18NG/AI_Trading_Firm` to your local `.env`.
+5. Replace the `Harrison18NG/AI_Trading_Firm` placeholders in `README.md` (badges and links), then commit and push.

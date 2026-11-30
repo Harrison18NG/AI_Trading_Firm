@@ -3,11 +3,11 @@
 **A simulated trading firm run by 7 AI agents, with a human portfolio manager approving every trade, and a scorecard
 that measures whether the AI actually beats the market (and me).**
 
-[![Tests](https://github.com/<github-user>/<repo>/actions/workflows/tests.yml/badge.svg)](https://github.com/<github-user>/<repo>/actions/workflows/tests.yml)
+[![Tests](https://github.com/Harrison18NG/AI_Trading_Firm/actions/workflows/tests.yml/badge.svg)](https://github.com/Harrison18NG/AI_Trading_Firm/actions/workflows/tests.yml)
 ![Python](https://img.shields.io/badge/python-3.12-blue)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 [![Live demo](https://img.shields.io/badge/live%20demo-Streamlit-ff4b4b)](https://<your-app>.streamlit.app)
-[![Track record](https://img.shields.io/badge/track%20record-vs%20S%26P%20500-0a7d1e)](https://<github-user>.github.io/<repo>/track-record/)
+[![Track record](https://img.shields.io/badge/track%20record-vs%20S%26P%20500-0a7d1e)](https://harrison18ng.github.io/AI_Trading_Firm/track-record/)
 
 > **Paper trading only.** Simulated money on an Alpaca paper account. This is an education and engineering project,
 > not financial advice.
@@ -115,7 +115,7 @@ For live paper trading, copy `.env.example` to `.env`, add a Claude key and Alpa
 
 ## Results so far
 
-- **Track record:** [live paper-trading record vs the S&P 500](https://<github-user>.github.io/<repo>/track-record/).
+- **Track record:** [live paper-trading record vs the S&P 500](https://harrison18ng.github.io/AI_Trading_Firm/track-record/).
   It started recently and has very few trades, so it is labelled "too few to judge" until there are 20 or more.
 - **Ask your data:** **25/25 (100%)** on a 25-question evaluation set, at about US$0.0002 and 2.3 s per question.
   Caveat: I wrote the questions alongside the schema notes, so real questions will score lower.

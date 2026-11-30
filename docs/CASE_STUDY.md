@@ -118,5 +118,5 @@ possible to test everything for free. CI runs the 270-plus tests and lint on eve
 - Portfolio-level risk: correlation and sector limits.
 
 *Paper trading with simulated money. Education only: not financial advice. Code:
-[github.com/<github-user>/<repo>](https://github.com/<github-user>/<repo>) · live demo:
+[github.com/Harrison18NG/AI_Trading_Firm](https://github.com/Harrison18NG/AI_Trading_Firm) · live demo:
 [<your-app>.streamlit.app](https://<your-app>.streamlit.app)*
