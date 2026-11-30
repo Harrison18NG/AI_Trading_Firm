@@ -19,26 +19,31 @@ CSS = """
            position: relative; overflow: hidden; }
 .dp-hero:before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
                   background: linear-gradient(90deg, var(--up), var(--accent)); }
-.dp-eyebrow { color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.dp-eyebrow { color: var(--muted); font-size: 0.86rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
 .dp-row { display: flex; gap: 18px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
 .dp-ticker { font-size: 2.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; font-family: var(--mono); }
 .dp-name { color: var(--muted); font-size: .9rem; margin-top: 4px; }
 .dp-ring { flex: none; }
+.dp-h { font-size: .95rem; font-weight: 700; margin: 16px 0 2px; }
+.dp-miss { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: .86rem; }
+.dp-miss b { font-weight: 650; }
+.dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: nowrap; }
+@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; } .dp-val { grid-column: 2; text-align: left; } .dp-quote { grid-column: 1 / 3; } }
 .dp-ring text { font-family: var(--mono); }
 .dp-fit { font-size: 1.02rem; line-height: 1.45; }
 .dp-fit b { color: var(--text); }
 .dp-why { border-top: 1px solid var(--border); margin-top: 14px; }
 .dp-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
-.dp-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 800; }
+.dp-mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.86rem; font-weight: 800; }
 .dp-mark.ok { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
 .dp-mark.no { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
 .dp-mark.na { background: var(--panel2); color: var(--muted); }
 .dp-label { font-weight: 650; }
-.dp-rule { color: var(--muted); font-size: .8rem; }
+.dp-rule { color: var(--muted); font-size: 0.86rem; }
 .dp-val { font-family: var(--mono); font-size: .88rem; text-align: right; white-space: nowrap; }
-.dp-quote { grid-column: 2 / 4; color: var(--muted); font-size: .84rem; border-left: 2px solid var(--border); padding-left: 10px; }
+.dp-quote { grid-column: 2 / 4; color: var(--muted); font-size: 0.86rem; border-left: 2px solid var(--border); padding-left: 10px; }
 .dp-quote i { color: var(--text); opacity: .9; }
-.dp-src { display: inline-block; font-size: .7rem; border: 1px solid var(--border); border-radius: 99px; padding: 0 7px;
+.dp-src { display: inline-block; font-size: 0.86rem; border: 1px solid var(--border); border-radius: 99px; padding: 0 7px;
           margin-left: 4px; color: var(--muted); white-space: nowrap; }
 /* the phone: what lands on Telegram */
 .dp-phone { width: 100%; max-width: 340px; margin: 0 auto; border-radius: 34px; padding: 10px; background: #0b0d10;
@@ -46,18 +51,18 @@ CSS = """
 .dp-screen { border-radius: 26px; overflow: hidden; background: #0e1621; }
 .dp-tg-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; background: #17212b; color: #f5f5f5; }
 .dp-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff;
-             background: linear-gradient(135deg, #2f74d0, #0aac23); font-size: .8rem; }
+             background: linear-gradient(135deg, #2f74d0, #0aac23); font-size: 0.86rem; }
 .dp-tg-name { font-weight: 650; font-size: .9rem; line-height: 1.1; }
-.dp-tg-sub { color: #7f91a4; font-size: .72rem; }
+.dp-tg-sub { color: #7f91a4; font-size: 0.86rem; }
 .dp-chat { padding: 12px 10px 14px; max-height: 520px; overflow-y: auto;
            background: radial-gradient(circle at 20% 10%, #1b2a3a 0, transparent 40%), radial-gradient(circle at 80% 70%, #182635 0, transparent 45%), #0e1621; }
 .dp-bubble { background: #182533; color: #e9eef3; border-radius: 14px 14px 14px 4px; padding: 9px 11px 6px;
-             font-size: .8rem; line-height: 1.42; white-space: normal; word-wrap: break-word; }
+             font-size: 0.86rem; line-height: 1.42; white-space: normal; word-wrap: break-word; }
 .dp-bubble i { color: #a8b8c8; }
-.dp-time { color: #6d8296; font-size: .66rem; text-align: right; margin-top: 4px; }
-.dp-doc { display: flex; gap: 8px; align-items: center; background: #182533; border-radius: 14px; padding: 8px 10px; margin-top: 6px; color: #e9eef3; font-size: .78rem; }
-.dp-doc-ico { width: 34px; height: 34px; border-radius: 50%; background: #2f74d0; display: grid; place-items: center; font-weight: 800; font-size: .7rem; }
-.dp-note { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 8px; }
+.dp-time { color: #6d8296; font-size: 0.86rem; text-align: right; margin-top: 4px; }
+.dp-doc { display: flex; gap: 8px; align-items: center; background: #182533; border-radius: 14px; padding: 8px 10px; margin-top: 6px; color: #e9eef3; font-size: 0.86rem; }
+.dp-doc-ico { width: 34px; height: 34px; border-radius: 50%; background: #2f74d0; display: grid; place-items: center; font-weight: 800; font-size: 0.86rem; }
+.dp-note { color: var(--muted); font-size: 0.86rem; text-align: center; margin-top: 8px; }
 .dp-empty { text-align: center; padding: 26px 10px; }
 .dp-empty .big { font-size: 1.3rem; font-weight: 750; margin-bottom: 6px; }
 </style>
@@ -73,8 +78,8 @@ def _ring(score, matched, checked, size=104):
             f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>'
             f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--up)" stroke-width="9" stroke-linecap="round" '
             f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
-            f'<text x="50" y="49" text-anchor="middle" font-size="22" font-weight="800" fill="var(--text)">{matched}/{checked}</text>'
-            f'<text x="50" y="66" text-anchor="middle" font-size="11" fill="var(--muted)">{score:.0%} fit</text></svg>')
+            f'<text x="50" y="49" text-anchor="middle" font-size="24" font-weight="800" fill="var(--text)">{matched}/{checked}</text>'
+            f'<text x="50" y="67" text-anchor="middle" font-size="15" fill="var(--muted)">{score:.0%} fit</text></svg>')
 
 
 def _tg_html(text):
@@ -92,8 +97,12 @@ def _phone(msg, ticker, date):
 
 
 def _why_html(rows):
+    """Matched reasons first (strongest first), each with the quote from your research; the misses in one block."""
+    matched = sorted((r for r in rows if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
+    missed = [r for r in rows if r["matched"] is False]
+    nodata = [r for r in rows if r["matched"] is None]
     items = []
-    for r in rows:
+    for r in matched:
         cls, mark = ("ok", "✓") if r["matched"] else (("no", "✕") if r["matched"] is False else ("na", "?"))
         src = r["sources"][0]
         more = "".join(f'<span class="dp-src" title="{T.esc(s["quote"])}">{T.esc(_short(s["title"], 28))}</span>'
@@ -104,7 +113,15 @@ def _why_html(rows):
             f'<div class="dp-val">{T.esc(r["shown"])}</div>'
             f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><span class="dp-src">{T.esc(_short(src["title"], 34))}</span>{more}</div>'
             "</div>")
-    return f'<div class="dp-why">{"".join(items)}</div>'
+    miss = ""
+    if missed or nodata:
+        chips = "".join(f'<span class="dp-chip" title="{T.esc(r["rule"])}">✕ {T.esc(r["label"])} · {T.esc(r["shown"])}</span>'
+                        for r in missed)
+        chips += "".join(f'<span class="dp-chip" title="{T.esc(r["rule"])}">? {T.esc(r["label"])} · no data</span>'
+                         for r in nodata)
+        miss = f'<div class="dp-miss"><b>Not matched ({len(missed) + len(nodata)})</b><br>{chips}</div>'
+    return (f'<div class="dp-h">Why it fits your research</div>'
+            f'<div class="dp-why">{"".join(items)}</div>{miss}')
 
 
 def _short(s, n):
@@ -157,11 +174,9 @@ def _hero(p, mock, status):
                         f'<div class="dp-fit" style="margin-top:8px">Nothing fits your research well enough (the bar is '
                         f'{dp.MIN_SCORE:.0%}). Closest: {closest}.</div></div>', unsafe_allow_html=True)
         else:
-            prop, verdict = pay.get("proposal") or {}, pay.get("verdict") or {}
-            view = verdict.get("view") or {"BUY": "Bullish", "SELL": "Bearish"}.get(prop.get("action"), "Neutral")
+            prop = pay.get("proposal") or {}
             act = prop.get("action")
-            pills = (T.pill(view, {"Bullish": "up", "Bearish": "down"}.get(view, "")) +
-                     T.pill(f"Conviction {prop.get('conviction', '?')}/5", "info") +
+            pills = (T.pill(f"Conviction {prop.get('conviction', '?')}/5", "info") +
                      T.pill(f"Analyst proposes {act}" if act in ("BUY", "SELL") else "Analyst: no trade",
                             "up" if act == "BUY" else ""))
             sector = pick.get("sector")

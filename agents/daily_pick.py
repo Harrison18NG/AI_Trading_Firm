@@ -246,8 +246,9 @@ def compose(result, style="full"):
     if missed and style != "short":
         lines += ["", "Not matched: " + ", ".join(f"{_esc(r['label'])} ({_esc(r['shown'])})" for r in missed)]
     view = verdict.get("view") or {"BUY": "Bullish", "SELL": "Bearish"}.get(prop.get("action"), "Neutral")
-    lines += ["", f"🧠 <b>Analyst</b>: {_esc(view)} · conviction {prop.get('conviction', '?')}/5 · "
-              f"{'proposes <b>' + _esc(prop.get('action')) + '</b>' if prop.get('action') in ('BUY', 'SELL') else 'no trade'}"]
+    act = prop.get("action")
+    lines += ["", (f"🧠 <b>Analyst proposes {_esc(act)}</b>" if act in ("BUY", "SELL") else "🧠 <b>Analyst: no trade</b>")
+              + f" · conviction {prop.get('conviction', '?')}/5"]
     if prop.get("thesis"):
         lines.append(f"{_esc(_short(prop['thesis'], 400))}")
     if prop.get("risks") and style != "short":
@@ -285,8 +286,7 @@ def _email_html(result, pick, near):
                 f'<p>No stock fits your research playbook well enough today (the bar is {MIN_SCORE:.0%}).</p>'
                 + _near_html(near, muted, line) + _foot(muted) + "</div>")
         return _wrap(body)
-    prop, verdict = result.get("proposal") or {}, result.get("verdict") or {}
-    view = verdict.get("view") or {"BUY": "Bullish", "SELL": "Bearish"}.get(prop.get("action"), "Neutral")
+    prop = result.get("proposal") or {}
     pct = int(round(pick["score"] * 100))
     bar = (f'<div style="background:#262b33;border-radius:99px;height:8px;margin-top:10px">'
            f'<div style="background:#0aac23;width:{pct}%;height:8px;border-radius:99px"></div></div>')
@@ -310,7 +310,6 @@ def _email_html(result, pick, near):
     pill = lambda t, c: (f'<span style="display:inline-block;border:1px solid {c};color:{c};border-radius:99px;'   # noqa: E731
                          f'padding:2px 10px;font-size:12px;margin-right:6px">{_esc(t)}</span>')
     analyst = (f'<h3 style="font-size:15px;margin:22px 0 6px;color:{ink}">The analyst\'s view</h3>'
-               + pill(view, green if view == "Bullish" else red if view == "Bearish" else muted)
                + pill(f"Conviction {prop.get('conviction', '?')}/5", accent)
                + pill(f"Proposes {action}" if action in ("BUY", "SELL") else "No trade", green if action == "BUY" else muted)
                + (f'<p style="margin:10px 0;line-height:1.5">{_esc(prop["thesis"])}</p>' if prop.get("thesis") else "")
