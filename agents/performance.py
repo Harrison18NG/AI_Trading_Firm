@@ -143,11 +143,11 @@ def scorecard(scores):
     m = scores[scores["source"] == "manual"]
     if not m.empty:
         groups.append(summarise(m, "You: your own ideas"))
-    for src, label in (("analyst", "Analyst: quick note"), ("debate", "Analyst: debate")):
+    for src, label in (("analyst", "Analyst: quick note"), ("debate", "Analyst: debate"), ("playbook", "Daily pick")):
         a = scores[scores["source"] == src]
         if not a.empty:
             groups.append(summarise(a, label))
-    r = scores[scores["source"].fillna("research").isin(["research", "analyst", "debate", "manual"])]
+    r = scores[scores["source"].fillna("research").isin(["research", "analyst", "debate", "manual", "playbook"])]
     groups.append(summarise(r[r["status"].isin(RISK_PASSED)], "Risk: passed"))
     groups.append(summarise(r[r["status"] == "rejected_by_risk"], "Risk: rejected"))
     groups.append(summarise(r[r["status"].isin(YOU_APPROVED)], "You: approved"))

@@ -137,6 +137,8 @@ def _mode_views(mock):
         "ideas": f"SELECT i.* FROM main.ideas i JOIN main.runs r ON r.id = i.run_id WHERE r.mock = {m}",
         "idea_scores": f"SELECT * FROM main.idea_scores WHERE idea_id IN {ideas_in_mode}",
         "idea_outcomes": f"SELECT * FROM main.idea_outcomes WHERE idea_id IN {ideas_in_mode}",
+        "daily_picks": f"SELECT id, created_at, pick_date, status, ticker, score, n_matched, n_checked, idea_id "
+                       f"FROM main.daily_picks WHERE mock = {m}",
         "note_comments": f"SELECT * FROM main.note_comments WHERE run_id IN (SELECT id FROM main.runs WHERE mock = {m})",
     })
     return views

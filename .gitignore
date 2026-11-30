@@ -19,3 +19,8 @@ __pycache__/
 # Editors
 .idea/
 .vscode/
+
+# Your research for the Daily pick stays private (the repo is public): only the samples and README are tracked
+research_docs/*
+!research_docs/samples/
+!research_docs/README.md

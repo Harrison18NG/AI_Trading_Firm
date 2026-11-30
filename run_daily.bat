@@ -8,6 +8,8 @@ cd /d "%~dp0"
 if not exist logs mkdir logs
 if exist ".venv\Scripts\python.exe" (set PY=.venv\Scripts\python.exe) else (set PY=python)
 "%PY%" main.py daily >> "logs\daily.log" 2>&1
+REM Daily pick: one stock that fits your research playbook; sent to Telegram/email only if DAILY_PICK_SEND=true
+"%PY%" main.py daily-pick --auto >> "logs\daily.log" 2>&1
 for /f %%d in ('powershell -NoProfile -Command "(Get-Date).DayOfWeek"') do set DOW=%%d
 if /i "%DOW%"=="Saturday" (
     "%PY%" main.py report --weekly >> "logs\daily.log" 2>&1

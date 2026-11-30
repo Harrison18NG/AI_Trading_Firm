@@ -937,6 +937,7 @@ def demo_reset():
     conn.execute("DELETE FROM eval_inputs WHERE mock = 1")
     conn.execute("DELETE FROM tournament_outputs WHERE run_id IN (SELECT id FROM tournament_runs WHERE mock = 1)")
     conn.execute("DELETE FROM tournament_runs WHERE mock = 1")
+    conn.execute("DELETE FROM daily_picks WHERE mock = 1")
     conn.commit()
 
 
@@ -966,6 +967,8 @@ def demo_seed(reset=False, progress=None):
     step("Running today's mock Research and Risk...")
     run_research(True)
     run_risk(True)
+    step("Finding today's Daily pick from the research playbook...")
+    run_daily_pick(True, force=True)
     step("Writing reports...")
     run_report("daily", True)
     run_report("weekly", True)

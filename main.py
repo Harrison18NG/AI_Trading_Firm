@@ -369,6 +369,57 @@ def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
         sys.exit(f"!! Could not push.\n{e}")
 
 
+def cmd_playbook(mock=False):
+    """Learn the playbook from research_docs/ (or the SAMPLE notes). Free: code, no AI."""
+    pb = svc.learn_playbook()
+    docs = pb["docs"]
+    print(f"Learned from {len(docs)} document(s){' (SAMPLE notes: add your own to research_docs/)' if any(d['sample'] for d in docs) else ''}:")
+    for d in docs:
+        print(f"  - {d['title']}")
+    for s in pb.get("skipped", []):
+        print(f"  ! skipped {s['file']}: {s['why']}")
+    print(f"\n{len(pb['patterns'])} patterns (each in at least {pb['min_docs']} documents), checked every day:")
+    for p in pb["patterns"]:
+        print(f"  [{'on ' if p.get('enabled', True) else 'off'}] {p['label']:36} {p['rule']}  ({p['weight']} docs)")
+        print(f"        \"{p['sources'][0]['quote'][:110]}\" ({p['sources'][0]['title'][:40]})")
+    if pb["single_doc"]:
+        print("\nMentioned by only one document (not used): " + ", ".join(p["label"] for p in pb["single_doc"]))
+    if pb["not_checkable"]:
+        print("Can't be checked on market data: " + "; ".join(f"\"{n['idea']}\"" for n in pb["not_checkable"]))
+    print("\nSaved research_docs/playbook.json and playbook.md (edit, or switch patterns off in the app).")
+
+
+def cmd_daily_pick(mock=False, send=False, force=False, auto=False):
+    """Today's ONE pick: screen, analyse, compose, deliver. --send sends to Telegram/email (set up in .env);
+    --auto sends only if DAILY_PICK_SEND=true (for run_daily.bat). Mock never sends."""
+    if auto:
+        send = svc.delivery_status()["auto_send"]
+    r = svc.run_daily_pick(mock, send=send, force=force, progress=lambda m: print("  " + m))
+    if r.get("reused"):
+        print(f"Today's pick already exists (#{r['id']}). Use --force to pick again.")
+    pay = r["payload"]
+    if r["status"] == "no_pick":
+        print(f"\nNo pick today: nothing fits your research well enough. Closest: "
+              + ", ".join(f"{x['ticker']} {x['score']:.0%} ({x.get('why_not')})" for x in pay["ranked"][:3]))
+    else:
+        pick, prop = pay["pick"], pay.get("proposal") or {}
+        print(f"\nTODAY'S PICK: {pick['ticker']}  fits {pick['n_matched']} of {pick['n_checked']} patterns "
+              f"({pick['score']:.0%}){' · MOCK' if mock else ''}")
+        for row in pick["rows"]:
+            mark = "x" if row["matched"] else (" " if row["matched"] is False else "?")
+            print(f"  [{mark}] {row['label']:36} {row['shown']:>10}   ({row['rule']})")
+        print(f"\nAnalyst: {prop.get('action', 'NONE')} · conviction {prop.get('conviction', '?')}/5\n  {prop.get('thesis', '')}")
+        if r.get("idea_id"):
+            print(f"Idea #{r['idea_id']} is waiting for Risk and your approval (nothing trades until you approve).")
+        print("Runners-up: " + ", ".join(f"{x['ticker']} {x['score']:.0%}" for x in pay["ranked"][1:5]))
+    d = r["delivered"] or {}
+    print(f"\nDelivery: sent to {', '.join(d['sent'])}" if d.get("sent") else f"\nDelivery: {d.get('skipped') or 'not sent'}")
+    for e in d.get("errors") or []:
+        print(f"  ! {e}")
+    if d.get("outbox"):
+        print(f"Outbox: {d['outbox'][0]}")
+
+
 def cmd_demo_seed(mock=True, reset=False):
     """Fill mock mode with ~6 months of labelled demo data (no AI, no keys, free). Paper data is never touched."""
     r = svc.demo_seed(reset=reset, progress=lambda m: print("  " + m))
@@ -493,7 +544,7 @@ COMMANDS = {
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
     "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
     "publish": cmd_publish, "tournament": cmd_tournament, "leaderboard": cmd_leaderboard,
-    "demo-seed": cmd_demo_seed,
+    "demo-seed": cmd_demo_seed, "playbook": cmd_playbook, "daily-pick": cmd_daily_pick,
 }
 
 if __name__ == "__main__":
@@ -515,6 +566,8 @@ if __name__ == "__main__":
     p.add_argument("--max-cost", type=float, default=None, help="for tournament: hard cap in US$ (default 1.00)")
     p.add_argument("--only", help="for tournament: comma-separated contestant names or agents")
     p.add_argument("--reset", action="store_true", help="for demo-seed: clear all mock-mode data first")
+    p.add_argument("--send", action="store_true", help="for daily-pick: send to Telegram/email (set up in .env)")
+    p.add_argument("--force", action="store_true", help="for daily-pick: pick again even if today has one")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -529,6 +582,8 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "daily-pick":
+            cmd_daily_pick(args.mock, args.send, args.force, args.auto)
         elif args.command == "demo-seed":
             cmd_demo_seed(True, args.reset)
         elif args.command == "tournament":

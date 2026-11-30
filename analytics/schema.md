@@ -119,6 +119,7 @@ run_date, run_month (YYYY-MM), input_tokens, output_tokens, **cost_usd** (estima
 - **idea_scores**: idea_id, scored_at, days_held, ret_pct, spy_pct, alpha_pct, beat_spy.
 - **idea_outcomes**: one row per idea: entry_date, pre5_pct, ret_5/spy_5/alpha_5, ret_20/..., ret_60/... (wide form of v_idea_horizons).
 - **tickers**: ticker, name, sector, industry, updated_at.
+- **daily_picks**: one row per day the Daily pick ran: pick_date, status ('picked' or 'no_pick'), ticker, score (0..1 fit to the research playbook), n_matched, n_checked, idea_id (its idea in v_ideas, source 'playbook'). "Daily pick ideas" = `v_ideas WHERE source = 'playbook'`.
 - **model_prices**: model, input_per_m, output_per_m (US$ per million tokens).
 - **ask_feedback**: created_at, question, sql, rating (1 good, -1 bad) for this feature.
 

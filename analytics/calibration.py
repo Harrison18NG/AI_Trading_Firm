@@ -22,10 +22,11 @@ IMPLIED = {1: 0.45, 2: 0.50, 3: 0.55, 4: 0.62, 5: 0.70}
 
 # Display name -> ideas.source values. Stop-loss sells are rule-driven (always conviction 5), so excluded.
 SOURCES = {
-    "All AI": ("research", "analyst", "debate"),
+    "All AI": ("research", "analyst", "debate", "playbook"),
     "Research": ("research",),
     "Analyst quick": ("analyst",),
     "Analyst debate": ("debate",),
+    "Daily pick": ("playbook",),
     "My ideas": ("manual",),
 }
 
