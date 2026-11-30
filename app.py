@@ -14,6 +14,7 @@ import config
 import learn
 from ui import ask as ask_ui
 from ui import brief, common, header, market_pulse, model_lab, pages, workspace
+from ui import daily_pick as daily_pick_ui
 from ui import insights as insights_ui
 from ui import learn as learn_ui
 from ui import theme as T
@@ -31,6 +32,7 @@ if DEMO_LOCKED:
 nav = {
     "Desk": [
         st.Page(brief.page, title="Morning brief", icon=":material/wb_sunny:", url_path="brief", default=True),
+        st.Page(daily_pick_ui.page, title="Daily pick", icon=":material/target:", url_path="daily-pick"),
         st.Page(market_pulse.page, title="Market pulse", icon=":material/speed:", url_path="pulse"),
         st.Page(pages.today, title="Watchlist", icon=":material/visibility:", url_path="watchlist"),
         st.Page(workspace.page, title="Workspace", icon=":material/candlestick_chart:", url_path="workspace"),

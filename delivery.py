@@ -1,0 +1,127 @@
+"""Deliver the Daily pick: Telegram bot, email (SMTP), and always a copy in the outbox.
+
+  configured(settings)                  which channels have every setting they need
+  deliver(message, settings, send, mock, transport)
+        outbox   always: reports/outbox/<date>_<ticker>.html / .txt / .md (what would be sent)
+        send     only when send=True AND not mock AND the channel is configured. Otherwise nothing leaves the machine.
+
+`transport` is injectable so tests (and the app's preview) never touch the network. The real one posts to the
+Telegram Bot API (sendMessage + the full note as a document) and sends a text+HTML email over SMTP with TLS.
+Secrets are passed to the sender only; they never appear in a message, a log line or an error text.
+"""
+import re
+import smtplib
+import ssl
+from email.message import EmailMessage
+from pathlib import Path
+
+import config
+
+OUTBOX = config.BASE_DIR / "reports" / "outbox"
+TELEGRAM_LIMIT = 4096          # characters per Telegram message (Bot API)
+
+
+def configured(settings):
+    t, e = settings.get("telegram") or {}, settings.get("email") or {}
+    out = []
+    if t.get("token") and t.get("chat_id"):
+        out.append("telegram")
+    if e.get("host") and e.get("user") and e.get("password") and e.get("to"):
+        out.append("email")
+    return out
+
+
+class RealTransport:
+    """The only code that talks to the outside world."""
+
+    def telegram(self, token, chat_id, text, document_name, document_text):
+        import requests
+
+        base = f"https://api.telegram.org/bot{token}"
+        r = requests.post(f"{base}/sendMessage", timeout=20, data={
+            "chat_id": chat_id, "text": text, "parse_mode": "HTML", "disable_web_page_preview": "true"})
+        _ok(r, "Telegram message")
+        if document_text:
+            r = requests.post(f"{base}/sendDocument", timeout=30, data={"chat_id": chat_id},
+                              files={"document": (document_name, document_text.encode("utf-8"), "text/markdown")})
+            _ok(r, "Telegram document")
+
+    def email(self, cfg, msg):
+        ctx = ssl.create_default_context()
+        if int(cfg["port"]) == 465:
+            with smtplib.SMTP_SSL(cfg["host"], int(cfg["port"]), context=ctx, timeout=30) as s:
+                s.login(cfg["user"], cfg["password"])
+                s.send_message(msg)
+        else:
+            with smtplib.SMTP(cfg["host"], int(cfg["port"]), timeout=30) as s:
+                s.starttls(context=ctx)
+                s.login(cfg["user"], cfg["password"])
+                s.send_message(msg)
+
+
+def _ok(resp, what):
+    if resp.status_code != 200:
+        try:
+            desc = resp.json().get("description", "")
+        except Exception:
+            desc = ""
+        raise RuntimeError(f"{what} failed: HTTP {resp.status_code} {desc}".strip())
+
+
+def _scrub(text, settings):
+    """Remove any secret from an error text before it is stored or shown."""
+    out = str(text)
+    for v in (settings.get("telegram", {}).get("token"), settings.get("email", {}).get("password")):
+        if v:
+            out = out.replace(v, "***")
+    return out[:300]
+
+
+def email_message(message, cfg):
+    msg = EmailMessage()
+    msg["Subject"] = message["subject"]
+    msg["From"] = cfg.get("from") or cfg["user"]
+    msg["To"] = cfg["to"]
+    msg.set_content(message["plain"])
+    msg.add_alternative(message["html"], subtype="html")
+    return msg
+
+
+def write_outbox(message, folder=OUTBOX):
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    stem = f"{message['date']}_{re.sub(r'[^A-Za-z0-9]', '', message.get('ticker') or 'nopick')}"
+    paths = {"html": folder / f"{stem}.html", "telegram": folder / f"{stem}_telegram.txt", "note": folder / f"{stem}.md"}
+    paths["html"].write_text(message["html"], encoding="utf-8")
+    paths["telegram"].write_text(message["telegram"], encoding="utf-8")
+    paths["note"].write_text(message["note_md"], encoding="utf-8")
+    return [str(p) for p in paths.values()]
+
+
+def deliver(message, settings, send=False, mock=False, transport=None, outbox=OUTBOX):
+    """Write the outbox copy, then send to each configured channel only if send and not mock.
+    Returns {"outbox": [...], "sent": [...], "errors": [...], "skipped": "<why nothing was sent>" | None}."""
+    out = {"outbox": write_outbox(message, outbox), "sent": [], "errors": [], "skipped": None}
+    channels = configured(settings)
+    if mock:
+        out["skipped"] = "mock mode: nothing is sent"
+        return out
+    if not send:
+        out["skipped"] = "not sent (preview only)"
+        return out
+    if not channels:
+        out["skipped"] = "no channel set up (Telegram or email in .env)"
+        return out
+    transport = transport or RealTransport()
+    for ch in channels:
+        try:
+            if ch == "telegram":
+                t = settings["telegram"]
+                transport.telegram(t["token"], t["chat_id"], message["telegram"],
+                                   f"{message['date']}_{message.get('ticker') or 'nopick'}.md", message["note_md"])
+            else:
+                transport.email(settings["email"], email_message(message, settings["email"]))
+            out["sent"].append(ch)
+        except Exception as e:   # one channel failing must not stop the other
+            out["errors"].append(f"{ch}: {_scrub(e, settings)}")
+    return out

@@ -91,6 +91,24 @@ CREATE TABLE IF NOT EXISTS idea_outcomes (    -- fixed-horizon results (Insights
     ret_60 REAL, spy_60 REAL, alpha_60 REAL
 );
 
+-- Daily pick (agents/daily_pick.py): one ticker a day that fits the owner's research playbook
+CREATE TABLE IF NOT EXISTS daily_picks (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    created_at    TEXT NOT NULL,
+    pick_date     TEXT NOT NULL,             -- the owner's local (Perth) date; one pick per date and mode
+    mock          INTEGER NOT NULL DEFAULT 0,
+    status        TEXT NOT NULL,             -- picked | no_pick
+    ticker        TEXT,
+    score         REAL,                      -- matched playbook weight / checked weight (0..1)
+    n_matched     INTEGER,
+    n_checked     INTEGER,
+    playbook_hash TEXT,                      -- which playbook version chose it
+    analyst_run_id INTEGER,                  -- the full analysis (runs.id)
+    idea_id       INTEGER,                   -- the pending_risk idea it created (if the Analyst proposed a trade)
+    delivered     TEXT,                      -- JSON {"outbox": [...], "sent": [...], "errors": [...]}
+    payload       TEXT                       -- JSON: why it fits, near misses, message, proposal
+);
+
 -- Model lab (analytics/tournament.py): frozen inputs, so every AI decision can be replayed on other models
 CREATE TABLE IF NOT EXISTS eval_inputs (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,

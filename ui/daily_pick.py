@@ -1,0 +1,319 @@
+"""Daily pick page: today's one stock, why it fits YOUR research, the message as it lands on your phone, the email,
+the playbook learned from your documents, and the history. Display only: the logic is agents/playbook.py,
+agents/daily_pick.py, delivery.py, via services."""
+import json
+import re
+
+import pandas as pd
+import streamlit as st
+import streamlit.components.v1 as components
+
+import services as svc
+from agents import daily_pick as dp
+from ui import charts, common
+from ui import theme as T
+
+CSS = """
+<style>
+.dp-hero { background: var(--panel); border: 1px solid var(--border); border-radius: 14px; padding: 18px 20px;
+           position: relative; overflow: hidden; }
+.dp-hero:before { content: ""; position: absolute; inset: 0 0 auto 0; height: 4px;
+                  background: linear-gradient(90deg, var(--up), var(--accent)); }
+.dp-eyebrow { color: var(--muted); font-size: .72rem; letter-spacing: .08em; text-transform: uppercase; font-weight: 600; }
+.dp-row { display: flex; gap: 18px; align-items: center; margin-top: 8px; flex-wrap: wrap; }
+.dp-ticker { font-size: 2.6rem; font-weight: 800; letter-spacing: -.02em; line-height: 1; font-family: var(--mono); }
+.dp-name { color: var(--muted); font-size: .9rem; margin-top: 4px; }
+.dp-ring { flex: none; }
+.dp-ring text { font-family: var(--mono); }
+.dp-fit { font-size: 1.02rem; line-height: 1.45; }
+.dp-fit b { color: var(--text); }
+.dp-why { border-top: 1px solid var(--border); margin-top: 14px; }
+.dp-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+.dp-mark { width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: .8rem; font-weight: 800; }
+.dp-mark.ok { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
+.dp-mark.no { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
+.dp-mark.na { background: var(--panel2); color: var(--muted); }
+.dp-label { font-weight: 650; }
+.dp-rule { color: var(--muted); font-size: .8rem; }
+.dp-val { font-family: var(--mono); font-size: .88rem; text-align: right; white-space: nowrap; }
+.dp-quote { grid-column: 2 / 4; color: var(--muted); font-size: .84rem; border-left: 2px solid var(--border); padding-left: 10px; }
+.dp-quote i { color: var(--text); opacity: .9; }
+.dp-src { display: inline-block; font-size: .7rem; border: 1px solid var(--border); border-radius: 99px; padding: 0 7px;
+          margin-left: 4px; color: var(--muted); white-space: nowrap; }
+/* the phone: what lands on Telegram */
+.dp-phone { width: 100%; max-width: 340px; margin: 0 auto; border-radius: 34px; padding: 10px; background: #0b0d10;
+            box-shadow: 0 18px 40px rgba(0,0,0,.28), inset 0 0 0 2px #2a2f37; }
+.dp-screen { border-radius: 26px; overflow: hidden; background: #0e1621; }
+.dp-tg-top { display: flex; align-items: center; gap: 10px; padding: 12px 14px 10px; background: #17212b; color: #f5f5f5; }
+.dp-avatar { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; color: #fff;
+             background: linear-gradient(135deg, #2f74d0, #0aac23); font-size: .8rem; }
+.dp-tg-name { font-weight: 650; font-size: .9rem; line-height: 1.1; }
+.dp-tg-sub { color: #7f91a4; font-size: .72rem; }
+.dp-chat { padding: 12px 10px 14px; max-height: 520px; overflow-y: auto;
+           background: radial-gradient(circle at 20% 10%, #1b2a3a 0, transparent 40%), radial-gradient(circle at 80% 70%, #182635 0, transparent 45%), #0e1621; }
+.dp-bubble { background: #182533; color: #e9eef3; border-radius: 14px 14px 14px 4px; padding: 9px 11px 6px;
+             font-size: .8rem; line-height: 1.42; white-space: normal; word-wrap: break-word; }
+.dp-bubble i { color: #a8b8c8; }
+.dp-time { color: #6d8296; font-size: .66rem; text-align: right; margin-top: 4px; }
+.dp-doc { display: flex; gap: 8px; align-items: center; background: #182533; border-radius: 14px; padding: 8px 10px; margin-top: 6px; color: #e9eef3; font-size: .78rem; }
+.dp-doc-ico { width: 34px; height: 34px; border-radius: 50%; background: #2f74d0; display: grid; place-items: center; font-weight: 800; font-size: .7rem; }
+.dp-note { color: var(--muted); font-size: .78rem; text-align: center; margin-top: 8px; }
+.dp-empty { text-align: center; padding: 26px 10px; }
+.dp-empty .big { font-size: 1.3rem; font-weight: 750; margin-bottom: 6px; }
+</style>
+"""
+
+
+def _ring(score, matched, checked, size=104):
+    """An SVG fit ring: share of the playbook's weight this stock meets."""
+    r, c = 42, 2 * 3.14159 * 42
+    dash = max(0.0, min(1.0, score)) * c
+    return (f'<svg class="dp-ring" width="{size}" height="{size}" viewBox="0 0 100 100" role="img" '
+            f'aria-label="fits {matched} of {checked} patterns">'
+            f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>'
+            f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--up)" stroke-width="9" stroke-linecap="round" '
+            f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
+            f'<text x="50" y="49" text-anchor="middle" font-size="22" font-weight="800" fill="var(--text)">{matched}/{checked}</text>'
+            f'<text x="50" y="66" text-anchor="middle" font-size="11" fill="var(--muted)">{score:.0%} fit</text></svg>')
+
+
+def _tg_html(text):
+    """Telegram's HTML subset (already escaped by the composer) as it renders in the app."""
+    return text.replace("\n", "<br>")
+
+
+def _phone(msg, ticker, date):
+    doc = (f'<div class="dp-doc"><div class="dp-doc-ico">MD</div><div><b>{date}_{T.esc(ticker or "nopick")}.md</b><br>'
+           f'<span style="color:#7f91a4">full analysis</span></div></div>') if ticker else ""
+    return (f'<div class="dp-phone"><div class="dp-screen"><div class="dp-tg-top"><div class="dp-avatar">AI</div>'
+            f'<div><div class="dp-tg-name">AI Trading Firm</div><div class="dp-tg-sub">bot</div></div></div>'
+            f'<div class="dp-chat"><div class="dp-bubble">{_tg_html(msg)}<div class="dp-time">07:00 ✓✓</div></div>'
+            f'{doc}</div></div></div>')
+
+
+def _why_html(rows):
+    items = []
+    for r in rows:
+        cls, mark = ("ok", "✓") if r["matched"] else (("no", "✕") if r["matched"] is False else ("na", "?"))
+        src = r["sources"][0]
+        more = "".join(f'<span class="dp-src" title="{T.esc(s["quote"])}">{T.esc(_short(s["title"], 28))}</span>'
+                       for s in r["sources"][1:])
+        items.append(
+            f'<div class="dp-item"><div class="dp-mark {cls}">{mark}</div>'
+            f'<div><span class="dp-label">{T.esc(r["label"])}</span> <span class="dp-rule">· {T.esc(r["rule"])}</span></div>'
+            f'<div class="dp-val">{T.esc(r["shown"])}</div>'
+            f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><span class="dp-src">{T.esc(_short(src["title"], 34))}</span>{more}</div>'
+            "</div>")
+    return f'<div class="dp-why">{"".join(items)}</div>'
+
+
+def _short(s, n):
+    s = str(s)
+    return s if len(s) <= n else s[:n - 1] + "…"
+
+
+def page():
+    T.apply()
+    st.markdown(CSS, unsafe_allow_html=True)
+    mock = common.is_mock()
+    common.page_intro("Daily pick", "One stock a day that fits the patterns in YOUR research, with the full analysis, "
+                                    "sent to Telegram or email. It never trades: an idea still needs your approval.",
+                      "m7-04-why-you-approve")
+    actions = T.page_header("Daily pick", "One stock a day that fits your research, with a full analysis, on your phone.")
+    status = svc.delivery_status()
+    if actions.button("Find today's pick", type="primary", icon=":material/target:", key="dp_run",
+                      help="Screens the stock list against your playbook and writes the analysis "
+                           + ("(mock: free)." if mock else "(about US$0.04 for the analysis).")):
+        with st.status("Finding today's pick...", expanded=False) as box:
+            r = common.guard(svc.run_daily_pick, mock, False, True, box.write)
+            box.update(label="Done" if r else "Failed", state="complete" if r else "error")
+        st.rerun()
+
+    today = common.quiet(svc.todays_pick, mock)
+    history = common.quiet(svc.pick_history, mock, 30) or []
+    p = today or (history[0] if history else None)
+    if not p:
+        st.markdown('<div class="card dp-empty"><div class="big">No pick yet</div><div class="muted">Click '
+                    '<b>Find today\'s pick</b>: the agent screens the stock list against the patterns in your research '
+                    'and picks the one that fits best.</div></div>', unsafe_allow_html=True)
+        _tabs(None, mock, status)
+        return
+    if not today:
+        st.info(f"Showing the last pick ({p['pick_date']}). Today's hasn't run yet.", icon=":material/history:")
+    _hero(p, mock, status)
+    _tabs(p, mock, status)
+
+
+def _hero(p, mock, status):
+    pay = p["payload"]
+    pick, msg = pay.get("pick"), pay.get("message") or {}
+    left, right = st.columns([1.55, 1], gap="large")
+    with left:
+        if not pick:
+            best = next((r for r in pay.get("ranked", []) if not r.get("error")), None)
+            closest = f"<b>{T.esc(best['ticker'])}</b> at {best['score']:.0%}" if best else "—"
+            st.markdown(f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}</div>'
+                        f'<div class="dp-ticker" style="font-size:1.8rem;margin-top:8px">No pick today</div>'
+                        f'<div class="dp-fit" style="margin-top:8px">Nothing fits your research well enough (the bar is '
+                        f'{dp.MIN_SCORE:.0%}). Closest: {closest}.</div></div>', unsafe_allow_html=True)
+        else:
+            prop, verdict = pay.get("proposal") or {}, pay.get("verdict") or {}
+            view = verdict.get("view") or {"BUY": "Bullish", "SELL": "Bearish"}.get(prop.get("action"), "Neutral")
+            act = prop.get("action")
+            pills = (T.pill(view, {"Bullish": "up", "Bearish": "down"}.get(view, "")) +
+                     T.pill(f"Conviction {prop.get('conviction', '?')}/5", "info") +
+                     T.pill(f"Analyst proposes {act}" if act in ("BUY", "SELL") else "Analyst: no trade",
+                            "up" if act == "BUY" else ""))
+            sector = pick.get("sector")
+            st.markdown(
+                f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}'
+                f'{" · MOCK" if mock else ""}</div><div class="dp-row">{_ring(pick["score"], pick["n_matched"], pick["n_checked"])}'
+                f'<div><div class="dp-ticker">{T.esc(pick["ticker"])}</div>'
+                f'<div class="dp-name">{T.esc(pick.get("name") or "")}{" · " + T.esc(sector) if sector else ""}</div>'
+                f'<div class="dp-fit" style="margin-top:8px">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> '
+                f'patterns from your research</div><div style="margin-top:8px">{pills}</div></div></div>'
+                f'{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
+            if prop.get("thesis"):
+                st.markdown(f"**The analyst's view.** {prop['thesis']}")
+            if p.get("idea_id"):
+                c1, c2 = st.columns([3, 2], vertical_alignment="center")
+                c1.caption(f"Idea #{p['idea_id']} is waiting for Risk and your approval. Nothing trades until you approve it.")
+                if "Approvals" in common.PAGES:
+                    c2.page_link(common.PAGES["Approvals"], label="Go to Approvals", icon=":material/task_alt:")
+    with right:
+        st.markdown(_phone(msg.get("telegram") or "", pick and pick["ticker"], p["pick_date"]), unsafe_allow_html=True)
+        d = p.get("delivered") or {}
+        sent = ", ".join(d.get("sent") or [])
+        note = (f"Sent to {sent}." if sent else (d.get("skipped") or "Saved to the outbox.")).rstrip(".")
+        st.markdown(f'<div class="dp-note">{T.esc(note)}. A copy is in reports/outbox.</div>', unsafe_allow_html=True)
+        for e in d.get("errors") or []:
+            st.warning(e)
+        if not mock and status["channels"]:
+            if st.button(f"Send now to {', '.join(status['channels'])}", icon=":material/send:", key="dp_send",
+                         width="stretch"):
+                out = common.guard(svc.send_pick, p["id"])
+                if out:
+                    st.toast(f"Sent to {', '.join(out['sent']) or 'nothing'}" + (f" · errors: {out['errors']}" if out["errors"] else ""))
+                st.rerun()
+
+
+def _tabs(p, mock, status):
+    pay = (p or {}).get("payload") or {}
+    t1, t2, t3, t4, t5 = st.tabs(["Runners-up", "Full analysis", "Email preview", "Playbook", "History & setup"])
+    with t1:
+        ranked = pay.get("ranked") or []
+        if not ranked:
+            T.empty_state("Run a pick to see how every stock on the list fits your research.")
+        else:
+            fig = charts.pick_fit_chart(ranked, (pay.get("pick") or {}).get("ticker"), dp.MIN_SCORE)
+            if fig:
+                st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="dp_fit")
+            st.caption(f"{len(ranked)} stocks screened against {pay.get('playbook', {}).get('n', '?')} patterns. "
+                       f"A pick needs at least {dp.MIN_SCORE:.0%} fit, data for half the patterns, no earnings within "
+                       f"{dp.EARNINGS_GUARD} trading days, and not picked in the last {dp.COOLDOWN_DAYS} days.")
+    with t2:
+        if pay.get("note"):
+            st.markdown(pay["note"])
+        else:
+            T.empty_state("The full analysis appears here once a stock is picked.")
+    with t3:
+        html = (pay.get("message") or {}).get("html")
+        if html:
+            st.caption(f"Subject: {(pay.get('message') or {}).get('subject', '')}")
+            components.html(html, height=820, scrolling=True)
+        else:
+            T.empty_state("The email appears here once a pick has run.")
+    with t4:
+        _playbook()
+    with t5:
+        _history_and_setup(mock, status)
+
+
+def _playbook():
+    pb = common.quiet(svc.get_playbook)
+    if not pb:
+        T.data_unavailable("Playbook")
+        return
+    docs = pb.get("docs", [])
+    sample = any(d.get("sample") for d in docs)
+    head = st.container(horizontal=True, vertical_alignment="center")
+    head.markdown(f"**Learned from {len(docs)} document{'s' if len(docs) != 1 else ''}**"
+                  + (" · SAMPLE notes (add your own to research_docs/)" if sample else ""))
+    if head.button("Re-learn from research_docs/", icon=":material/refresh:", key="dp_relearn"):
+        out = common.guard(svc.learn_playbook)
+        if out:
+            st.toast(f"Learned {len(out['patterns'])} patterns from {len(out['docs'])} documents.")
+            st.rerun()
+    st.caption(" · ".join(d["title"] for d in docs))
+    pats = pb.get("patterns", [])
+    if pats:
+        fig = charts.pattern_strength_chart(pats, len(docs), height=max(220, 30 * len(pats) + 40))
+        st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="dp_strength")
+    st.markdown("#### Patterns the agent checks every day")
+    st.caption(f"Each needs at least {pb.get('min_docs', 2)} of your documents. Switch one off to stop using it.")
+    for x in pats:
+        c1, c2 = st.columns([0.9, 5], vertical_alignment="top")
+        c1.toggle("On", value=x.get("enabled", True), key=f"dp_pat_{x['id']}", label_visibility="collapsed",
+                  on_change=_toggle, args=(x["id"],))
+        quotes = "".join(f'<div class="dp-quote" style="margin:4px 0"><i>“{T.esc(s["quote"])}”</i>'
+                         f'<span class="dp-src">{T.esc(_short(s["title"], 34))}</span></div>' for s in x["sources"])
+        c2.markdown(f'<div><span class="dp-label">{T.esc(x["label"])}</span> <span class="dp-rule">· {T.esc(x["rule"])} · '
+                    f'{x["weight"]} documents</span></div>{quotes}', unsafe_allow_html=True)
+    a, b = st.columns(2)
+    with a:
+        st.markdown("#### Mentioned by only one document")
+        st.caption("Not used: a pattern needs at least two of your documents.")
+        for x in pb.get("single_doc", []) or []:
+            st.markdown(f"- {x['label']} · *{x['sources'][0]['title']}*")
+    with b:
+        st.markdown("#### Ideas it can't check")
+        st.caption("No market data can test these, so they're listed, never guessed.")
+        for x in pb.get("not_checkable", []) or []:
+            st.markdown(f"- “{x['idea']}” · *{x['title']}*")
+
+
+def _toggle(pattern_id):
+    common.guard(svc.set_pattern, pattern_id, bool(st.session_state.get(f"dp_pat_{pattern_id}")))
+
+
+def _history_and_setup(mock, status):
+    hist = common.quiet(svc.pick_history, mock, 30) or []
+    st.markdown("#### Past picks")
+    if hist:
+        rows = [{"Date": h["pick_date"], "Pick": h["ticker"] or "no pick", "Fit": (h["score"] or 0) * 100,
+                 "Patterns": f"{h['n_matched']}/{h['n_checked']}" if h["ticker"] else "",
+                 "Idea": f"#{h['idea_id']}" if h["idea_id"] else "",
+                 "Sent to": ", ".join((h["delivered"] or {}).get("sent") or []) or "outbox"} for h in hist]
+        common.table(pd.DataFrame(rows), key="dp_hist", column_config={
+            "Fit": st.column_config.ProgressColumn("Fit", format="%.0f%%", min_value=0, max_value=100)})
+        st.caption("Picks become ideas (source: Daily pick), so the Performance scorecard measures them like every other idea.")
+    else:
+        T.empty_state("No picks yet.")
+    st.markdown("#### Delivery")
+    ch = status["channels"]
+    st.markdown(("Set up: **" + ", ".join(ch) + "**." if ch else "No channel set up yet: picks go to the outbox and this page.")
+                + (" Daily sending is **on** (DAILY_PICK_SEND=true)." if status["auto_send"] else
+                   " Daily sending is **off**; turn it on with DAILY_PICK_SEND=true in .env."))
+    with st.expander("How to connect Telegram (2 minutes, free)", icon=":material/send:"):
+        st.markdown(
+            "1. In Telegram, open **@BotFather**, send `/newbot`, pick a name. Copy the **token** it gives you.\n"
+            "2. Open your new bot and send it any message (e.g. *hi*).\n"
+            "3. In a browser open `https://api.telegram.org/bot<TOKEN>/getUpdates` and copy `\"chat\":{\"id\": …}`.\n"
+            "4. Add to `.env`: `TELEGRAM_BOT_TOKEN=…` and `TELEGRAM_CHAT_ID=…`, then restart the app.")
+    with st.expander("How to connect email (Gmail app password)", icon=":material/mail:"):
+        st.markdown(
+            "1. Turn on 2-step verification for your Google account, then create an **App password** "
+            "(Google Account › Security › App passwords).\n"
+            "2. Add to `.env`: `SMTP_HOST=smtp.gmail.com`, `SMTP_PORT=465`, `SMTP_USER=you@gmail.com`, "
+            "`SMTP_PASSWORD=<app password>`, `EMAIL_TO=you@gmail.com`.\n"
+            "3. Restart the app. Other providers work the same with their SMTP host and port (587 uses STARTTLS).")
+    st.caption("Every morning `run_daily.bat` runs the pick after Research and Risk; it sends only with DAILY_PICK_SEND=true. "
+               "Mock mode never sends anything.")
+
+
+def _plain(text):
+    return re.sub(r"<[^>]+>", "", text or "")
+
+
+def _json(x):
+    return json.dumps(x, indent=1, default=str)

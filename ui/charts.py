@@ -386,6 +386,47 @@ def cost_quality_scatter(board, height=HEIGHT["md"]):
     return fig
 
 
+def pick_fit_chart(ranked, pick=None, bar=0.6, top=10, height=HEIGHT["sm"]):
+    """Daily pick: how well the best-fitting stocks fit the playbook (0-100%), best at the top. One series, one scale.
+    The pick in the accent colour, other eligible stocks in grey, stocks that were skipped faded; dashed line = the bar."""
+    p = _c()
+    d = [r for r in ranked if not r.get("error")][:top][::-1]
+    if not d:
+        return None
+    colours = [p["accent"] if r["ticker"] == pick else (p["bar"] if r.get("eligible") or r["score"] >= bar
+                                                         else _alpha(p["bar"], "66")) for r in d]
+    why = [("today's pick" if r["ticker"] == pick else (r.get("why_not") or "eligible")) for r in d]
+    fig = go.Figure(go.Bar(
+        y=[r["ticker"] for r in d], x=[r["score"] * 100 for r in d], orientation="h", marker_color=colours,
+        marker_line_width=0, text=[f"{r['n_matched']}/{r['n_checked']}" for r in d], textposition="outside",
+        cliponaxis=False, textfont=dict(family=MONO, size=11, color=p["muted"]), customdata=why,
+        hovertemplate="%{y}: %{x:.0f}% fit · %{text} patterns<br>%{customdata}<extra></extra>", name="Fit"))
+    fig.add_vline(x=bar * 100, line=dict(color=p["muted"], width=1, dash="dash"),
+                  annotation_text=f"pick bar {bar:.0%}", annotation_position="top",
+                  annotation_font=dict(color=p["muted"], size=10))
+    _style(fig, height)
+    fig.update_layout(hovermode="closest", bargap=0.3, margin=dict(l=8, r=24, t=22, b=8))
+    fig.update_xaxes(range=[0, 105], ticksuffix="%", showspikes=False, showgrid=True, gridcolor=p["grid"])
+    fig.update_yaxes(side="left", type="category", tickfont=dict(family=MONO, size=12, color=p["text"]))
+    return fig
+
+
+def pattern_strength_chart(patterns, n_docs, height=HEIGHT["sm"]):
+    """Playbook: how many of your documents describe each pattern (one series, one count scale)."""
+    p = _c()
+    d = sorted(patterns, key=lambda x: (x["weight"], x["label"]))
+    fig = go.Figure(go.Bar(
+        y=[x["label"] for x in d], x=[x["weight"] for x in d], orientation="h", name="Documents",
+        marker_color=[p["accent"] if x.get("enabled", True) else _alpha(p["bar"], "66") for x in d], marker_line_width=0,
+        hovertemplate="%{y}: %{x} of " + str(n_docs) + " documents<extra></extra>"))
+    _style(fig, height)
+    fig.update_layout(hovermode="closest", bargap=0.35, margin=dict(l=8, r=16, t=8, b=8))
+    fig.update_xaxes(range=[0, max(n_docs, 1) + 0.3], dtick=1, showspikes=False, showgrid=True, gridcolor=p["grid"],
+                     title_text="documents that describe it")
+    fig.update_yaxes(side="left", type="category", tickfont=dict(size=12, color=p["text"]))
+    return fig
+
+
 def financials_chart(fin, height=HEIGHT["sm"]):
     """Revenue and net income per fiscal year (same $ scale, grouped bars)."""
     p = _c()

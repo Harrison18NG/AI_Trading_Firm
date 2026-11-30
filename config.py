@@ -35,6 +35,20 @@ PUBLISH_AUTO_PUSH = _flag("PUBLISH_AUTO_PUSH")      # off: run_daily.bat only bu
 PUBLISH_SHOW_NOTES = _flag("PUBLISH_SHOW_NOTES")    # off: my decision notes and my own theses stay private
 PUBLISH_REPO_URL = os.getenv("PUBLISH_REPO_URL", "").strip()
 
+
+def delivery_settings():
+    """Where the Daily pick goes (Telegram bot and/or email). Read at call time so a new .env needs no restart.
+    Values are only ever passed to the sender; they are never logged, printed or shown."""
+    load_dotenv(BASE_DIR / ".env", override=False)
+    g = lambda k, d="": os.getenv(k, d).strip()   # noqa: E731
+    return {
+        "telegram": {"token": g("TELEGRAM_BOT_TOKEN"), "chat_id": g("TELEGRAM_CHAT_ID")},
+        "email": {"host": g("SMTP_HOST"), "port": int(g("SMTP_PORT", "465") or 465), "user": g("SMTP_USER"),
+                  "password": g("SMTP_PASSWORD"), "to": g("EMAIL_TO"), "from": g("EMAIL_FROM") or g("SMTP_USER")},
+        "auto_send": _flag("DAILY_PICK_SEND"),          # run_daily.bat sends only when this is true
+        "universe": [t.strip().upper() for t in g("DAILY_PICK_UNIVERSE").split(",") if t.strip()],
+    }
+
 # US$ per million tokens (input, output). Used for cost estimates only; check current prices in the console.
 MODEL_PRICES = {
     "claude-sonnet-5-5": (2.00, 10.00),

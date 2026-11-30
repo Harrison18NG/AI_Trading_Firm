@@ -21,6 +21,7 @@ ignore = [
 
 [tool.ruff.lint.per-file-ignores]
 "ui/theme.py" = ["E501"]   # the stylesheet: one CSS rule per line reads better than wrapped strings
+"ui/daily_pick.py" = ["E501"]   # its stylesheet, same reason
 
 [tool.ruff.lint.isort]
 known-first-party = ["agents", "analytics", "publish", "ui", "config", "db", "services", "learn", "market_data",

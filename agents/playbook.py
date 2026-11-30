@@ -1,0 +1,327 @@
+"""Playbook: the common, checkable patterns in the owner's research documents.
+
+  research_docs/*.md|.txt|.pdf   (the owner's files; the SAMPLE notes in research_docs/samples/ when there are none)
+        |  extract_playbook(): code, free, deterministic
+        v
+  research_docs/playbook.json    patterns (rule + threshold + source documents + verbatim quotes), single-document
+  research_docs/playbook.md      ideas, and ideas that can't be checked on market data
+
+A pattern is learned only when at least `min_docs` different documents describe the same signal from SIGNALS (the
+catalogue of things the firm's data can actually test). Every quote is a sentence copied word for word from its
+document. Ideas no signal covers are listed as "not checkable", never guessed. Nothing here calls the AI.
+"""
+import json
+import re
+from dataclasses import dataclass, field
+from pathlib import Path
+
+import config
+
+DOCS_DIR = config.BASE_DIR / "research_docs"
+SAMPLES_DIR = DOCS_DIR / "samples"
+PLAYBOOK_JSON = DOCS_DIR / "playbook.json"
+PLAYBOOK_MD = DOCS_DIR / "playbook.md"
+MIN_DOCS = 2
+DOC_TYPES = (".md", ".txt", ".pdf")
+SKIP_FILES = {"README.md", "playbook.md"}
+
+
+@dataclass(frozen=True)
+class Signal:
+    id: str
+    label: str              # short, plain: "Above the 200-day average"
+    category: str           # trend | momentum | timing | earnings | growth | quality | value | sentiment | risk
+    phrases: tuple          # regexes (lower case) that mean a document describes this signal
+    op: str                 # gt | ge | lt | le | between | true
+    threshold: object       # default threshold (number, or (lo, hi) for between)
+    unit: str = ""          # shown after numbers: "%", "" ...
+    doc_range: tuple = ()   # a number a document states is used as the threshold if it falls in this range
+    rule_text: str = ""     # "{t}" is replaced by the threshold
+
+
+SIGNALS = (
+    Signal("above_200d", "Above the 200-day average", "trend",
+           (r"200-day (moving )?average", r"long-term uptrend"), "gt", 0.0, "%",
+           rule_text="price above its 200-day moving average"),
+    Signal("outperform_spy_3m", "Beating the S&P 500 (3 months)", "momentum",
+           (r"outperform(ing|s)? the s&p 500", r"stronger than the market", r"relative strength against the market"),
+           "gt", 0.0, " pts", rule_text="3-month return above the S&P 500's"),
+    Signal("momentum_6m", "Positive 6-month momentum", "momentum",
+           (r"six-month return", r"6-month return", r"six-month momentum"), "gt", 0.0, "%",
+           rule_text="6-month return above {t}%"),
+    Signal("near_52w_high", "Near its 52-week high", "momentum",
+           (r"52-week high",), "ge", -10.0, "%", (-25.0, -2.0), rule_text="within {neg}% of the 52-week high"),
+    Signal("pullback_50d", "Pulled back to the 50-day average", "timing",
+           (r"(pulls|pulled|drifts) back (to|toward)s? the 50-day", r"pullback (to|toward)s? the 50-day"),
+           "between", (-6.0, 1.0), "%", rule_text="between {lo}% and +{hi}% from the 50-day average"),
+    Signal("rsi_reset", "RSI cooled off", "timing",
+           (r"\brsi\b",), "between", (35.0, 55.0), "", rule_text="RSI between {lo} and {hi}"),
+    Signal("macd_cross", "Fresh MACD crossover", "timing",
+           (r"\bmacd\b",), "true", True, rule_text="MACD crossed up in the last 10 days"),
+    Signal("earnings_beats", "Beats earnings estimates", "earnings",
+           (r"beat rate", r"beat(s|ing)? estimates", r"beating estimates"), "ge", 75.0, "%", (50.0, 100.0),
+           rule_text="beat rate of at least {t}%"),
+    Signal("revisions_up", "Analysts raising estimates", "earnings",
+           (r"estimate revisions", r"raising their numbers", r"analysts raising"), "true", True,
+           rule_text="more upward than downward estimate revisions in 30 days"),
+    Signal("revenue_growth", "Revenue growing fast", "growth",
+           (r"revenue growth",), "ge", 10.0, "%", (3.0, 50.0), rule_text="revenue growth of at least {t}%"),
+    Signal("high_roe", "High return on equity", "quality",
+           (r"return on equity",), "ge", 15.0, "%", (5.0, 40.0), rule_text="return on equity of at least {t}%"),
+    Signal("margins_vs_peers", "Margins above peers", "quality",
+           (r"operating margin above (its )?(the )?peer",), "true", True,
+           rule_text="operating margin at or above the peer median"),
+    Signal("pe_below_peers", "Cheaper than peers (forward P/E)", "value",
+           (r"forward p/e below",), "true", True, rule_text="forward P/E below the peer median"),
+    Signal("low_debt", "Low debt", "quality",
+           (r"debt-to-equity",), "le", 100.0, "%", (25.0, 200.0), rule_text="debt-to-equity of at most {t}%"),
+    Signal("insider_buying", "Insiders buying", "sentiment",
+           (r"insiders? buying", r"insider buying"), "true", True,
+           rule_text="insiders net buyers over 6 months"),
+    Signal("analyst_buy", "Analysts rate it a buy", "sentiment",
+           (r"consensus buy",), "true", True, rule_text="analyst consensus Buy or Strong buy"),
+    Signal("moderate_vol", "Moderate volatility", "risk",
+           (r"volatility is moderate", r"volatility.{0,40}below about"), "le", 35.0, "%", (15.0, 80.0),
+           rule_text="1-year volatility of at most {t}%"),
+)
+BY_ID = {s.id: s for s in SIGNALS}
+
+
+def rule_text(signal, threshold):
+    t = threshold
+    if signal.op == "between":
+        lo, hi = t
+        return signal.rule_text.format(lo=_n(lo), hi=_n(hi))
+    return signal.rule_text.format(t=_n(t) if isinstance(t, (int, float)) else t,
+                                   neg=_n(-t) if isinstance(t, (int, float)) else t)
+
+
+def _n(x):
+    return f"{x:g}" if isinstance(x, (int, float)) else str(x)
+
+
+# --------------------------------------------------------------------------
+# Documents
+# --------------------------------------------------------------------------
+@dataclass
+class Doc:
+    name: str        # file name
+    title: str       # first heading, or the file name
+    text: str
+    sample: bool = False
+
+
+def _read(path):
+    if path.suffix.lower() == ".pdf":
+        try:
+            from pypdf import PdfReader
+        except ImportError:
+            return None   # reported as skipped by load_docs
+        return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)
+    return path.read_text(encoding="utf-8", errors="replace")
+
+
+def load_docs(folder=DOCS_DIR, samples=SAMPLES_DIR):
+    """The owner's documents in `folder` (not sub-folders); the SAMPLE notes when there are none.
+    Returns (docs, skipped) where skipped lists files that could not be read and why."""
+    folder, samples = Path(folder), Path(samples)
+    own = sorted(p for p in folder.glob("*") if p.is_file() and p.suffix.lower() in DOC_TYPES
+                 and p.name not in SKIP_FILES) if folder.exists() else []
+    use_samples = not own
+    paths = sorted(p for p in samples.glob("*") if p.suffix.lower() in DOC_TYPES) if use_samples and samples.exists() else own
+    docs, skipped = [], []
+    for p in paths:
+        text = _read(p)
+        if text is None:
+            skipped.append({"file": p.name, "why": "PDF needs `pip install pypdf`"})
+            continue
+        if not text.strip():
+            skipped.append({"file": p.name, "why": "no text found"})
+            continue
+        m = re.search(r"^#\s+(.+)$", text, flags=re.M)
+        docs.append(Doc(p.name, (m.group(1).strip() if m else p.stem.replace("-", " ").title()), text, use_samples))
+    return docs, skipped
+
+
+# --------------------------------------------------------------------------
+# Extraction (pure)
+# --------------------------------------------------------------------------
+def normalize(text):
+    """Whitespace collapsed to single spaces: quotes are verbatim against this (line wrapping is not content)."""
+    return " ".join(str(text).split())
+
+
+def sentences(text):
+    """Whole sentences and list items. Wrapped lines of one paragraph are joined first, so a quote is never cut at a
+    line break; each sentence is a verbatim substring of normalize(text)."""
+    out, para = [], []
+
+    def flush():
+        if para:
+            joined = " ".join(para)
+            out.extend(p.strip() for p in re.split(r"(?<=[.!?])\s+", joined) if p.strip())
+            para.clear()
+
+    for line in text.splitlines():
+        s = line.strip()
+        if not s or s.startswith("#") or s.startswith(">"):
+            flush()
+            continue
+        if s.startswith(("- ", "* ")):
+            flush()
+            out.append(s[2:].strip())
+            continue
+        para.append(s)
+    flush()
+    return out
+
+
+def _is_bullet(text, sentence):
+    return any(line.strip()[2:].strip() == sentence for line in text.splitlines()
+               if line.strip().startswith(("- ", "* ")))
+
+
+def _bullets(text):
+    return [line.strip()[2:].strip() for line in text.splitlines() if line.strip().startswith(("- ", "* "))]
+
+
+def mentions(signal, sentence):
+    low = sentence.lower()
+    return any(re.search(p, low) for p in signal.phrases)
+
+
+def stated_threshold(signal, sentence):
+    """A number the document states for this signal, if it is inside the signal's allowed range; else None."""
+    if signal.op == "between":
+        m = re.search(r"between\s+(-?\d+(?:\.\d+)?)\s*%?\s+and\s+(-?\d+(?:\.\d+)?)", sentence.lower())
+        if m:
+            lo, hi = float(m.group(1)), float(m.group(2))
+            if signal.id == "rsi_reset" and 10 <= lo < hi <= 90:
+                return (lo, hi)
+        return None
+    if not signal.doc_range:
+        return None
+    lo, hi = signal.doc_range
+    for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", sentence):
+        v = float(m.group(1))
+        if signal.id == "near_52w_high":
+            v = -abs(v)
+        if lo <= v <= hi:
+            return v
+    return None
+
+
+@dataclass
+class Pattern:
+    id: str
+    label: str
+    category: str
+    op: str
+    threshold: object
+    rule: str
+    weight: int                       # number of documents that describe it
+    sources: list = field(default_factory=list)   # [{"doc", "title", "quote"}]
+    enabled: bool = True
+
+
+def extract_playbook(docs, min_docs=MIN_DOCS):
+    """{"patterns": [...] (>= min_docs documents), "single_doc": [...] (fewer), "not_checkable": [...], "docs": [...]}.
+    Pure: the same documents always give the same playbook."""
+    patterns, single = [], []
+    for sig in SIGNALS:
+        sources, stated = [], []
+        for d in docs:
+            hits = [s for s in sentences(d.text) if mentions(sig, s)]
+            if not hits:
+                continue
+            # the quote: a prose sentence stating a number, else a checklist line, else the first mention
+            with_num = [s for s in hits if stated_threshold(sig, s) is not None]
+            prose_num = [s for s in with_num if not _is_bullet(d.text, s)]
+            bullets = [s for s in hits if _is_bullet(d.text, s)]
+            quote = (prose_num or with_num or bullets or hits)[0]
+            sources.append({"doc": d.name, "title": d.title, "quote": quote})
+            if with_num:
+                stated.append(stated_threshold(sig, with_num[0]))
+        if not sources:
+            continue
+        threshold = sig.threshold
+        if stated:   # the documents' own numbers win: the median of what they state
+            if sig.op == "between":
+                threshold = tuple(sorted(stated)[len(stated) // 2])
+            else:
+                vals = sorted(stated)
+                threshold = vals[len(vals) // 2]
+        p = Pattern(sig.id, sig.label, sig.category, sig.op, threshold, rule_text(sig, threshold), len(sources),
+                    sources)
+        (patterns if len(sources) >= min_docs else single).append(p)
+    patterns.sort(key=lambda p: (-p.weight, p.id))
+    not_checkable = []
+    for d in docs:
+        for b in _bullets(d.text):
+            if not any(mentions(s, b) for s in SIGNALS) and not _is_guard(b):
+                not_checkable.append({"doc": d.name, "title": d.title, "idea": b})
+    return {"min_docs": min_docs, "docs": [{"doc": d.name, "title": d.title, "sample": d.sample} for d in docs],
+            "patterns": [p.__dict__ for p in patterns], "single_doc": [p.__dict__ for p in single],
+            "not_checkable": not_checkable}
+
+
+GUARD_PHRASES = (r"before earnings", r"no earnings", r"week before earnings")
+
+
+def _is_guard(text):
+    """Rules the firm always applies anyway (no new buys just before earnings): not reported as 'not checkable'."""
+    return any(re.search(p, text.lower()) for p in GUARD_PHRASES)
+
+
+# --------------------------------------------------------------------------
+# Persistence (the playbook the owner can read, edit and switch patterns on/off in)
+# --------------------------------------------------------------------------
+def save(playbook, json_path=PLAYBOOK_JSON, md_path=PLAYBOOK_MD, learned_at=None):
+    playbook = {**playbook, "learned_at": learned_at}
+    Path(json_path).parent.mkdir(parents=True, exist_ok=True)
+    Path(json_path).write_text(json.dumps(playbook, indent=1, ensure_ascii=False, default=list), encoding="utf-8")
+    Path(md_path).write_text(to_markdown(playbook), encoding="utf-8")
+    return playbook
+
+
+def load(json_path=PLAYBOOK_JSON):
+    p = Path(json_path)
+    if not p.exists():
+        return None
+    data = json.loads(p.read_text(encoding="utf-8"))
+    for pat in data.get("patterns", []):   # JSON turns (lo, hi) into a list
+        if pat["op"] == "between" and isinstance(pat["threshold"], list):
+            pat["threshold"] = tuple(pat["threshold"])
+    return data
+
+
+def set_enabled(playbook, pattern_id, enabled):
+    """Switch one pattern on/off (the owner's edit). Returns the updated playbook (not saved)."""
+    out = json.loads(json.dumps(playbook, default=list))
+    for p in out["patterns"]:
+        if p["id"] == pattern_id:
+            p["enabled"] = bool(enabled)
+            if p["op"] == "between":
+                p["threshold"] = tuple(p["threshold"])
+            return out
+    raise KeyError(pattern_id)
+
+
+def active(playbook):
+    return [p for p in (playbook or {}).get("patterns", []) if p.get("enabled", True)]
+
+
+def to_markdown(pb):
+    lines = ["# Playbook", "",
+             f"Learned from {len(pb['docs'])} document(s){' (SAMPLE notes)' if any(d['sample'] for d in pb['docs']) else ''}"
+             f" on {str(pb.get('learned_at') or '')[:16].replace('T', ' ')}. A pattern needs at least {pb['min_docs']} documents.",
+             "", "## Patterns (checked every day)", ""]
+    for p in pb["patterns"]:
+        lines.append(f"- **{p['label']}** ({p['rule']}) · {p['weight']} documents{'' if p.get('enabled', True) else ' · OFF'}")
+        for s in p["sources"]:
+            lines.append(f"  - *{s['title']}*: \"{s['quote']}\"")
+    lines += ["", "## Mentioned by only one document (not used)", ""]
+    lines += [f"- {p['label']}: *{p['sources'][0]['title']}*" for p in pb["single_doc"]] or ["- none"]
+    lines += ["", "## Ideas the agent can't check on market data", ""]
+    lines += [f"- \"{n['idea']}\" (*{n['title']}*)" for n in pb["not_checkable"]] or ["- none"]
+    return "\n".join(lines) + "\n"
