@@ -167,6 +167,11 @@ NEWS_LOOKBACK_HOURS = 48     # how far back to read headlines
 DB_PATH = BASE_DIR / "firm.db"
 
 
+def demo_locked():
+    """No keys at all (e.g. the Streamlit Community Cloud live demo): the app stays in mock mode with demo data."""
+    return len(missing_keys()) == 3 or os.getenv("DEMO_MODE", "").strip().lower() in ("1", "true", "yes")
+
+
 def missing_keys():
     """Return the names of any keys still empty in .env."""
     names = {

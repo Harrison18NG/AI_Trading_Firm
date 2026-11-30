@@ -1,0 +1,30 @@
+[project]
+name = "ai-trading-firm"
+version = "1.0.0"
+description = "A simulated trading firm run by AI agents, with a human portfolio manager approving every trade (paper trading only)."
+readme = "README.md"
+license = { file = "LICENSE" }
+authors = [{ name = "HarrisonNg" }]
+requires-python = ">=3.11"
+# Dependencies are pinned in requirements.txt (runtime) and requirements-dev.txt (tests, lint).
+
+[tool.ruff]
+line-length = 140
+target-version = "py311"
+extend-exclude = ["docs", "reports", "logs", "backups"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I"]
+ignore = [
+    "E731",   # small lambdas are used on purpose for local helpers
+]
+
+[tool.ruff.lint.per-file-ignores]
+"ui/theme.py" = ["E501"]   # the stylesheet: one CSS rule per line reads better than wrapped strings
+
+[tool.ruff.lint.isort]
+known-first-party = ["agents", "analytics", "publish", "ui", "config", "db", "services", "learn", "market_data",
+                     "company_data", "market_pulse", "research_data", "indicators", "portfolio", "prompts_lib", "main"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

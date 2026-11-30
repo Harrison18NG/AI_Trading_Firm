@@ -50,6 +50,12 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
   `analytics/eval_sets.py` (evals/sets/*.json, only demo.json tracked), `analytics/tournament.py` (contestants from
   evals/contestants.yaml, runners reusing agent parsers, MockLLM, estimate/cap, scoring, report). Real tournaments
   cost money: always --dry-run first and get the user's OK. UI `ui/model_lab.py` never runs a tournament.
+- Demo / live demo: `python main.py demo-seed [--reset]` (services.demo_seed) writes ~6 months of labelled MOCK data
+  (`analytics/demo.seed_ideas` + mock agent runs); paper data (mock=0) is never touched. `config.demo_locked()` (no keys
+  or DEMO_MODE=1) locks the app in mock mode with a banner and auto-seeds (Streamlit Cloud: docs/DEPLOY.md).
+- Repo hygiene: README.md is the recruiter overview; feature docs live in docs/DEVELOPER.md (update it with new
+  features), plus CHANGELOG.md. Runtime deps pinned in requirements.txt, dev tools in requirements-dev.txt; ruff config
+  in pyproject.toml; CI in .github/workflows/tests.yml (ruff + pytest, no keys). Keep `ruff check .` clean.
 - `services.py`: **the single workflow layer.** The CLI (`main.py`) and the app (`app.py` + `ui/`) both call it.
 - `ui/`: `theme.py` (design system: light/dark TOKENS -> CSS variables, formatters fmt_price/fmt_pct/fmt_big/fmt_delta,
   components page_header/kpi_card/section_card/chip/empty_state/data_unavailable/skeleton), `charts.py` (theme-aware Plotly,
@@ -60,7 +66,7 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
 
 ## Commands
 - App: `python -m streamlit run app.py`
-- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
+- CLI: `python main.py pulse|research-pack TICKER|debate TICKER [--rounds 2]|ask "question"|insights [--horizon 20]|publish [--demo|--push]|tournament --set X [--dry-run|--mock] [--max-cost 1]|leaderboard|demo-seed [--reset]|research|risk|approve|execute|sync|performance|analyze TICKER|report|daily|watchlist|ideas|rules`
 - Add `--mock` to any command for fake data, no AI, no keys, no cost. **Use mock mode to test.**
 - Quick regression check: `python main.py daily --mock`, `pytest`, and open every app page in mock mode (light and dark).
 
@@ -77,4 +83,4 @@ Daily flow: Research agent (Claude) -> Risk agent (plain code) -> **human approv
    sync with `TOKENS`; tests/test_theme.py checks 4.5:1 contrast. Use page_header / kpi_card / empty_state / COLS.
 7. Cache network calls in `ui/common.py` with `st.cache_data(ttl=...)`.
 8. Keep AI costs low: code computes facts, Claude only interprets; prefer Haiku for summaries.
-9. Update `README.md` when adding a feature or command.
+9. Update `docs/DEVELOPER.md` (and the README feature list if it's headline-worthy) when adding a feature or command.

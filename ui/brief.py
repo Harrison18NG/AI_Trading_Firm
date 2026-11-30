@@ -24,7 +24,8 @@ def _regime_row(mock):
             r = pulse["regime"]
             tone = T.REGIME_TONE.get(r["label"], "")
             st.markdown(f'<div class="regime {tone}" style="margin-bottom:12px"><div class="card-title">Market regime'
-                        f'{T.hint(common.term_help("market_regime"))}</div><div class="regime-label">{T.esc(r["label"])}</div><div style="margin-top:4px">'
+                        f'{T.hint(common.term_help("market_regime"))}</div>'
+                        f'<div class="regime-label">{T.esc(r["label"])}</div><div style="margin-top:4px">'
                         f'{T.esc(r["summary"])}</div><div class="regime-sub">score {r["score"]:+d} · '
                         f'{r["n_scored"]}/{r["n_signals"]} signals · prices as of {T.esc(pulse.get("as_of") or "n/a")}'
                         f'</div></div>', unsafe_allow_html=True)

@@ -3,7 +3,6 @@
 Display only. Content comes from learn/ (lessons, glossary, missions) via learn.py; AI calls go through
 services.py (tutor_answer). Everything here is general education, not financial advice.
 """
-import pandas as pd
 import streamlit as st
 
 import learn

@@ -425,7 +425,8 @@ def render_html(f):
 <body class="{'demo' if demo else ''}">{banner}<main>
 <p class="sub">AI Trading Firm · paper trading</p>
 <h1>{_esc(title.replace(': live', ': live'))} since <span class="since">{_esc(m["since"])}</span></h1>
-<p class="sub">Last updated {_esc(m["built_at_perth"])}. Every executed trade and every scored idea is listed below: nothing is left out.</p>
+<p class="sub">Last updated {_esc(m["built_at_perth"])}.
+Every executed trade and every scored idea is listed below: nothing is left out.</p>
 <div class="kpis">{kpis}</div>
 
 <h2>Growth of 100: firm vs S&amp;P 500 (SPY)</h2>

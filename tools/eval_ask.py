@@ -18,10 +18,11 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
+from seed_ask_db import seed  # noqa: E402
+
 import config  # noqa: E402
 from analytics import ask  # noqa: E402
 from analytics.evaluate import compare  # noqa: E402
-from seed_ask_db import seed  # noqa: E402
 
 EVAL_FILE = ROOT / "tests" / "eval_ask.jsonl"
 DB = ROOT / "reports" / "ask_eval.db"

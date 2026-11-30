@@ -14,8 +14,8 @@ SITE = "docs/track-record"
 SETUP = """To publish on GitHub Pages:
   1. Create an empty repository on github.com (public, for free GitHub Pages).
   2. In this folder:  git remote add origin https://github.com/<you>/<repo>.git
-                      git push -u origin master
-  3. On GitHub: Settings > Pages > Deploy from a branch > master, folder /docs.
+                      git push -u origin main
+  3. On GitHub: Settings > Pages > Deploy from a branch > main, folder /docs.
 Then run: python main.py publish --push"""
 
 
@@ -64,5 +64,5 @@ def commit_and_push(message, cwd=None, run=_run):
     r = run(["git", "push"], cwd)
     if r.returncode != 0:
         raise PushError(f"git push failed: {(r.stderr or r.stdout).strip()}\n\nIf this is the first push, run: "
-                        "git push -u origin master")
+                        "git push -u origin main")
     return (r.stdout + r.stderr).strip()

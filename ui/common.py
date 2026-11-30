@@ -11,8 +11,8 @@ import streamlit as st
 
 import company_data as cd
 import config
-import market_data
 import learn
+import market_data
 import market_pulse as mp
 import research_data as rd
 import services as svc
@@ -24,6 +24,40 @@ PAGES = {}   # filled by app.py: name -> st.Page, so pages can link to each othe
 
 def is_mock():
     return bool(st.session_state.get("mock", False))
+
+
+DEMO_BANNER = "Live demo with synthetic data. Run locally with your own keys for live paper trading."
+
+
+@st.cache_resource(show_spinner="First visit: loading the demo data (a few seconds)...")
+def _seed_demo_once():
+    """Once per server process, so parallel visitors of the live demo don't seed twice."""
+    return svc.demo_seed()
+
+
+def demo_data_gate(locked):
+    """Mock mode with an empty database: seed it automatically on the live demo, or offer a button locally."""
+    if not is_mock():
+        return
+    try:
+        empty = svc.demo_is_empty()
+    except Exception:
+        return
+    if not empty:
+        return
+    if locked:
+        _seed_demo_once()
+        st.cache_data.clear()
+        return
+    with st.container(border=True):
+        st.markdown("**Mock mode has no data yet.** Load about six months of labelled demo data (synthetic ideas, "
+                    "trades, notes, a debate, reports and a model tournament) so every page has something to show. "
+                    "Your paper-trading data is not touched.")
+        if st.button("Load demo data", type="primary", icon=":material/dataset:", key="load_demo"):
+            with st.spinner("Writing demo data..."):
+                guard(svc.demo_seed)
+            st.cache_data.clear()
+            st.rerun()
 
 
 def guard(fn, *args, **kwargs):

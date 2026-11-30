@@ -3,7 +3,8 @@
 Start the app first:  python -m streamlit run app.py --server.port 8765 --server.headless true
 Then:                 python tools/screenshots.py
 
-Screenshots (light + dark) of the Morning Brief, Workspace and Approvals, plus layout checks:
+Load demo data first (python main.py demo-seed) so every page is full.
+Screenshots (light + dark) of the Morning Brief, Workspace, a debate, Insights, Approvals and Market pulse, plus layout checks:
 no horizontal overflow at 1366 and 1920 px, and a static ticker tape under prefers-reduced-motion."""
 import sys
 import time
@@ -14,10 +15,12 @@ from playwright.sync_api import sync_playwright
 BASE = "http://127.0.0.1:8765"
 OUT = Path(__file__).resolve().parents[1] / "docs" / "screenshots"
 OUT.mkdir(parents=True, exist_ok=True)
-PAGES = {"morning-brief": "/?mock=1", "workspace": "/workspace?mock=1", "approvals": "/approvals?mock=1",
-         "market-pulse": "/pulse?mock=1"}
-WAIT = {"morning-brief": "Morning brief", "workspace": "AI research", "approvals": "Send approved trades",
-        "market-pulse": "Sector heatmap"}
+PAGES = {"morning-brief": "/?mock=1&tour=0", "workspace": "/workspace?mock=1&tour=0",
+         "debate": "/workspace?mock=1&tour=0&ticker=MSFT", "insights": "/insights?mock=1&tour=0",
+         "approvals": "/approvals?mock=1&tour=0", "market-pulse": "/pulse?mock=1&tour=0"}
+WAIT = {"morning-brief": "Morning brief", "workspace": "AI research", "debate": "Judge's verdict",
+        "insights": "Reliability", "approvals": "Send approved trades", "market-pulse": "Sector heatmap"}
+FULL_PAGE = {"morning-brief", "approvals", "market-pulse", "insights"}
 
 
 def settle(page, text):
@@ -41,7 +44,12 @@ with sync_playwright() as p:
             settle(page, WAIT[name])
             bg = page.evaluate("getComputedStyle(document.querySelector('.stApp')).backgroundColor")
             f = OUT / f"{name}-{scheme}.png"
-            page.screenshot(path=str(f), full_page=name != "workspace")
+            if name == "debate":   # bring the judge's verdict banner and both cases to the top of the view
+                page.locator(".regime", has_text="Judge's verdict").first.evaluate(
+                    "e => { e.scrollIntoView({block: 'start'}); window.scrollBy(0, -70); "
+                    "document.querySelector('[data-testid=\"stMain\"]')?.scrollBy(0, -70); }")
+                time.sleep(1.5)
+            page.screenshot(path=str(f), full_page=name in FULL_PAGE)
             print(f"{scheme:5} {name:14} bg={bg:22} -> {f.name}")
         ctx.close()
 
@@ -57,7 +65,8 @@ with sync_playwright() as p:
                 const wide = [...document.querySelectorAll('.block-container *')].filter(
                     e => e.getBoundingClientRect().right > window.innerWidth + 1 && !e.closest('.tape'));
                 return {doc: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-                        main: main.scrollWidth - main.clientWidth, offenders: wide.slice(0, 3).map(e => e.className.toString().slice(0, 60))};
+                        main: main.scrollWidth - main.clientWidth,
+                        offenders: wide.slice(0, 3).map(e => e.className.toString().slice(0, 60))};
             }""")
             print(f"{width}px {name:14} overflow doc={over['doc']}px main={over['main']}px offenders={over['offenders']}")
         ctx.close()

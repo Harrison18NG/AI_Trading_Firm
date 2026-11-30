@@ -12,9 +12,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 sys.path.insert(0, str(ROOT / "tools"))
 
+from seed_ask_db import seed  # noqa: E402
+
 from analytics import ask  # noqa: E402
 from analytics.evaluate import compare  # noqa: E402
-from seed_ask_db import seed  # noqa: E402
 
 
 @pytest.fixture(scope="module")

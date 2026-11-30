@@ -153,15 +153,16 @@ def _settings_panel():
     # "mock" is a plain session key (not the widget's key), so it survives page switches even on runs
     # where this popover isn't drawn; the toggle only mirrors and edits it.
     st.session_state["_mock_toggle"] = bool(st.session_state.get("mock"))
-    st.toggle("Mock mode (fake data, free)", key="_mock_toggle", on_change=_set_mock,
-              help="Fake prices and no AI calls, so nothing costs money or touches your paper account.")
+    locked = config.demo_locked()
+    st.toggle("Mock mode (fake data, free)", key="_mock_toggle", on_change=_set_mock, disabled=locked,
+              help="Live demo: no API keys are set, so the app stays in mock mode with synthetic demo data."
+              if locked else "Fake prices and no AI calls, so nothing costs money or touches your paper account.")
     st.session_state["_beginner_toggle"] = common.beginner()
     st.toggle("Beginner mode", key="_beginner_toggle", on_change=_set_beginner,
               help="Plain-English labels next to jargon, a 'what am I looking at?' line on each page, and advanced "
                    "detail tucked away until you ask for it.")
     if st.button("Replay the welcome tour", icon=":material/tour:", type="tertiary", key="replay_tour"):
         import learn
-
         from ui import learn as learn_ui
 
         learn.set_setting("tour_done", None)

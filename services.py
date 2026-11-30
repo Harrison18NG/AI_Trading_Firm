@@ -441,8 +441,9 @@ def publish_track_record(mock=False, demo=False, out_dir=None):
 def refresh_tickers(tickers=None, mock=False, max_age_days=7):
     """Fill the tickers table (name, sector, industry) from company profiles. Mock mode only adds missing tickers
     and never overwrites real data. Returns the number of tickers updated."""
-    import company_data
     from datetime import datetime, timedelta, timezone
+
+    import company_data
 
     conn = db.connect()
     if tickers is None:
@@ -705,6 +706,78 @@ def _freeze_sheet(r, mock, run_id):
     freeze_input(frozen.analyst_payload(r["ticker"], r["as_of"], r["fact_sheet"],
                                         (r["data"].get("regime") or {}).get("summary"),
                                         analyst.earnings_soon(r["data"])), mock, run_id)
+
+
+# --------------------------------------------------------------------------
+# Demo data (mock mode): every page looks full, for the live demo and screenshots
+# --------------------------------------------------------------------------
+DEMO_QUESTIONS = ["Which sector made the most money?", "Do my rejections beat the AI's ideas?",
+                  "How much have I spent on AI this month?", "Show my approvals and rejections by month"]
+
+
+def demo_is_empty():
+    """True when mock mode has no ideas yet (the app then offers 'Load demo data')."""
+    row = db.connect().execute("SELECT COUNT(*) FROM ideas i JOIN runs r ON r.id = i.run_id WHERE r.mock = 1").fetchone()
+    return row[0] == 0
+
+
+def demo_reset():
+    """Delete ALL mock-mode data (mock runs, their ideas, scores, outcomes, frozen inputs and mock tournaments).
+    Paper-trading data (mock = 0) is never touched."""
+    conn = db.connect()
+    mock_ideas = "(SELECT i.id FROM ideas i JOIN runs r ON r.id = i.run_id WHERE r.mock = 1)"
+    conn.execute(f"DELETE FROM idea_scores WHERE idea_id IN {mock_ideas}")
+    conn.execute(f"DELETE FROM idea_outcomes WHERE idea_id IN {mock_ideas}")
+    conn.execute(f"DELETE FROM ideas WHERE id IN {mock_ideas}")
+    conn.execute("DELETE FROM note_comments WHERE run_id IN (SELECT id FROM runs WHERE mock = 1)")
+    conn.execute("DELETE FROM runs WHERE mock = 1")
+    conn.execute("DELETE FROM eval_inputs WHERE mock = 1")
+    conn.execute("DELETE FROM tournament_outputs WHERE run_id IN (SELECT id FROM tournament_runs WHERE mock = 1)")
+    conn.execute("DELETE FROM tournament_runs WHERE mock = 1")
+    conn.commit()
+
+
+def demo_seed(reset=False, progress=None):
+    """Fill mock mode with ~6 months of labelled demo data: ideas, decisions, trades and notes (synthetic history),
+    scores and 5/20/60-day outcomes, sectors, Analyst notes and a debate, daily + weekly reports, Ask-your-data
+    questions and a mock Model-lab tournament. No AI, no keys, no cost. Returns a summary dict."""
+    from analytics import demo, eval_sets
+
+    def step(msg):
+        if progress:
+            progress(msg)
+
+    if reset:
+        step("Clearing old mock data...")
+        demo_reset()
+    elif not demo_is_empty():
+        return {"seeded": False, "reason": "mock mode already has data (use reset=True to start again)"}
+    step("Writing six months of synthetic ideas, decisions and trades...")
+    n = demo.seed_ideas(db.connect())
+    step("Scoring every idea against SPY...")
+    run_performance(True)
+    step("Writing Analyst notes and a debate...")
+    for t in ("NVDA", "AAPL"):
+        run_analyst(t, mock=True)
+    run_debate("MSFT", mock=True)
+    step("Running today's mock Research and Risk...")
+    run_research(True)
+    run_risk(True)
+    step("Writing reports...")
+    run_report("daily", True)
+    run_report("weekly", True)
+    step("Asking a few questions of the data...")
+    for q in DEMO_QUESTIONS:
+        try:
+            ask_data(q, True)
+        except Exception:   # a demo question that can't be answered is fine
+            pass
+    step("Running a mock Model-lab tournament...")
+    if "demo" not in eval_sets.list_sets():
+        eval_sets.save_set(eval_sets.demo_set())
+    t = run_tournament("demo", mock=True, max_cost=5.0)
+    step("Done.")
+    return {"seeded": True, "ideas": n, "tournament_run": t["run_id"]}
 
 
 # --------------------------------------------------------------------------

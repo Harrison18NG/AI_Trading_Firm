@@ -181,7 +181,8 @@ def _breadth(pulse):
             if v is None:
                 T.data_unavailable(title, "not enough history")
                 continue
-            T.card(title, help=common.term_help("moving_average"), body_html=f'<div class="meter-big">{v:.0f}%</div>' + T.meter([(v, T.ACCENT)])
+            T.card(title, help=common.term_help("moving_average"),
+                   body_html=f'<div class="meter-big">{v:.0f}%</div>' + T.meter([(v, T.ACCENT)])
                    + f'<div class="meter-labels"><span>{round(v / 100 * b[nkey])} of {b[nkey]}</span>'
                      f'<span>weak &lt; {th["breadth_weak_pct"]}% · strong &gt; {th["breadth_strong_pct"]}%</span></div>')
     if b.get("below_50d"):

@@ -22,6 +22,8 @@ def _ticker_picker(mock):
     port = common.guard(common.portfolio, mock)
     if port:
         held = list(port.positions)
+    if "ws_ticker" not in st.session_state and st.query_params.get("ticker"):   # e.g. /workspace?ticker=MSFT
+        st.session_state["ws_ticker"] = str(st.query_params["ticker"]).upper().strip()[:10]
     current = st.session_state.get("ws_ticker", config.watchlist()[0])
     options = list(dict.fromkeys([current] + held + config.watchlist()))
     if not st.session_state.get("ws_select"):

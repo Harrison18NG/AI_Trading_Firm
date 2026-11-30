@@ -129,6 +129,53 @@ def _add_closing_sells(df, rng):
     return pd.concat([df, pd.DataFrame(extra, columns=df.columns)], ignore_index=True) if extra else df
 
 
+DEMO_TAG = "[Demo data]"
+AGENT_OF = {"research": "research", "analyst": "analyst", "debate": "debate", "manual": "manual", "stop_loss": "risk"}
+MODEL_OF = {"research": "claude-sonnet-5-5", "analyst": "claude-sonnet-5-5", "debate": "claude-sonnet-5-5"}
+
+
+def seed_ideas(conn, seed=2026, today=None):
+    """Write the synthetic history as MOCK-mode runs + ideas (labelled "[Demo data]"), so every page has something to
+    show. Real paper data is never touched (mock=1 rows only). Returns the number of ideas written."""
+    import json as _json
+
+    hist = history(seed=seed, today=today)
+    rng = random.Random(seed + 3)
+    n = 0
+    for r in hist.to_dict("records"):
+        r = {k: (None if isinstance(v, float) and np.isnan(v) else v) for k, v in r.items()}
+        agent = AGENT_OF.get(r["source"], "research")
+        tin = rng.randint(3000, 9000) if agent in MODEL_OF else None
+        tout = rng.randint(600, 2500) if tin else None
+        raw = {"demo": True, "label": "Demo data"}
+        if agent == "debate":
+            raw["usage"] = {"cost": round(rng.uniform(0.02, 0.05), 4)}
+        run_id = conn.execute(
+            "INSERT INTO runs (agent, started_at, model, mock, input_tokens, output_tokens, raw_output) "
+            "VALUES (?, ?, ?, 1, ?, ?, ?)",
+            (agent, r["created_at"], MODEL_OF.get(agent), tin, tout, _json.dumps(raw))).lastrowid
+        decided = r["status"] in ("executed", "rejected", "submitted")
+        decided_at = (pd.Timestamp(r["created_at"]) + pd.Timedelta(hours=3)).isoformat() if decided else None
+        verb = {"BUY": "buy", "SELL": "trim"}[r["action"]]
+        thesis = (r.get("thesis") if r["source"] == "stop_loss" else None) or (
+            f"{DEMO_TAG} Synthetic idea: {verb} {r['ticker']} on momentum and valuation signals (made-up data).")
+        conn.execute(
+            "INSERT INTO ideas (run_id, created_at, ticker, action, conviction, entry_price, thesis, evidence, risks, "
+            "status, source, risk_note, qty, target_pct, risk_price, decided_at, decision_note, fill_price, filled_at, "
+            "req_qty, req_value, req_pct, override_rules) "
+            "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (run_id, r["created_at"], r["ticker"], r["action"], int(r["conviction"]), r.get("entry_price"), thesis,
+             _json.dumps([f"{DEMO_TAG} 5-day return {r.get('pre5_pct')}%", f"{DEMO_TAG} conviction {r['conviction']}/5"]),
+             "Synthetic demo risk note.", r["status"], r["source"],
+             None if r["status"] == "pending_risk" else f"{DEMO_TAG} Sized by the risk rules.",
+             r.get("qty"), round(rng.uniform(2, 8), 1) if r["status"] != "pending_risk" else None,
+             r.get("risk_price"), decided_at, r.get("decision_note"), r.get("fill_price"), r.get("filled_at"),
+             r.get("req_qty"), r.get("req_value"), r.get("req_pct"), int(r.get("override_rules") or 0)))
+        n += 1
+    conn.commit()
+    return n
+
+
 def track_record_inputs(seed=2026, today=None):
     """Synthetic inputs for a DEMO build of the public track record (publish/track_record.py), in the same shape as
     services.track_record_inputs: synthetic prices for every ticker and SPY, fills taken from those prices, an equity

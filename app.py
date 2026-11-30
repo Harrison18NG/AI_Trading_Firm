@@ -12,10 +12,9 @@ import streamlit as st
 
 import config
 import learn
-from ui import brief, common, header, market_pulse, pages, workspace
 from ui import ask as ask_ui
+from ui import brief, common, header, market_pulse, model_lab, pages, workspace
 from ui import insights as insights_ui
-from ui import model_lab
 from ui import learn as learn_ui
 from ui import theme as T
 
@@ -25,6 +24,9 @@ st.set_page_config(page_title="AI Trading Firm", page_icon=":material/candlestic
 st.session_state["_run_id"] = uuid.uuid4().hex   # lets theme.apply() inject the stylesheet once per run
 if "mock" not in st.session_state:   # ?mock=1 in the URL starts a session in mock mode (demos, screenshots)
     st.session_state["mock"] = bool(config.missing_keys()) or st.query_params.get("mock") == "1"
+DEMO_LOCKED = config.demo_locked()   # no keys (e.g. the Streamlit Cloud live demo): always mock, with demo data
+if DEMO_LOCKED:
+    st.session_state["mock"] = True
 
 nav = {
     "Desk": [
@@ -65,6 +67,9 @@ T.apply()
 slots = header.reserve()
 current = st.navigation(nav, position="top")
 header.handle_command()
+if DEMO_LOCKED:
+    st.info(common.DEMO_BANNER, icon=":material/science:")
+common.demo_data_gate(DEMO_LOCKED)
 # Guided first run: a short welcome tour, once (remembered in app_settings).
 if learn.get_setting("tour_done") is None and not st.session_state.get("_tour_shown") \
         and st.query_params.get("tour") != "0":

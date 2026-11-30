@@ -369,6 +369,16 @@ def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
         sys.exit(f"!! Could not push.\n{e}")
 
 
+def cmd_demo_seed(mock=True, reset=False):
+    """Fill mock mode with ~6 months of labelled demo data (no AI, no keys, free). Paper data is never touched."""
+    r = svc.demo_seed(reset=reset, progress=lambda m: print("  " + m))
+    if not r["seeded"]:
+        print(f"Not seeded: {r['reason']}.  Run: python main.py demo-seed --reset")
+        return
+    print(f"Demo data ready: {r['ideas']} ideas plus notes, a debate, reports, questions and a tournament "
+          "(mock mode). Open the app: python -m streamlit run app.py, then switch on Mock mode (⚙).")
+
+
 def _print_estimate(est, max_cost):
     print(f"{'Contestant':28} {'agent':9} {'jobs':>5} {'est. US$':>9}")
     for name, b in est["by_contestant"].items():
@@ -415,7 +425,7 @@ def cmd_leaderboard(mock, set_name=None, run_id=None, horizon=20):
     if b.empty:
         print("(no outputs)")
         return
-    cols = ["rank", "contestant", "quality", "fact_check_%", "format_%", "consistency", f"alpha_%", "hit_%",
+    cols = ["rank", "contestant", "quality", "fact_check_%", "format_%", "consistency", "alpha_%", "hit_%",
             "n_outcomes", "cost_per_idea", "latency_s", "n"]
     print(b[cols].rename(columns={"alpha_%": f"alpha_{horizon}d_%"}).to_string(index=False, float_format=lambda v: f"{v:,.3f}",
                                                                             na_rep="-"))
@@ -483,6 +493,7 @@ COMMANDS = {
     "daily": cmd_daily, "watchlist": cmd_watchlist, "ideas": cmd_ideas, "rules": cmd_rules, "pulse": cmd_pulse,
     "research-pack": cmd_research_pack, "debate": cmd_debate, "ask": cmd_ask, "insights": cmd_insights,
     "publish": cmd_publish, "tournament": cmd_tournament, "leaderboard": cmd_leaderboard,
+    "demo-seed": cmd_demo_seed,
 }
 
 if __name__ == "__main__":
@@ -503,6 +514,7 @@ if __name__ == "__main__":
     p.add_argument("--dry-run", action="store_true", help="for tournament: show the estimated cost only")
     p.add_argument("--max-cost", type=float, default=None, help="for tournament: hard cap in US$ (default 1.00)")
     p.add_argument("--only", help="for tournament: comma-separated contestant names or agents")
+    p.add_argument("--reset", action="store_true", help="for demo-seed: clear all mock-mode data first")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -517,6 +529,8 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "demo-seed":
+            cmd_demo_seed(True, args.reset)
         elif args.command == "tournament":
             cmd_tournament(args.mock, args.set_name, args.dry_run, args.max_cost, args.only)
         elif args.command == "leaderboard":

@@ -528,10 +528,12 @@ def report_md(run_row, board, est, horizon=20, mock=False, live_share=None):
               "n outcomes | Cost/idea | Latency s | n |",
               "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in board.to_dict("records"):
+        cpi = r["cost_per_idea"]
+        cpi_txt = "—" if cpi is None or pd.isna(cpi) else f"${cpi:.4f}"
         lines.append(f"| {r['rank']} | {r['contestant']} | {r['agent']} | {_f(r['quality'], '.1f')} | "
                      f"{_f(r['fact_check_%'], '.1f')} | {_f(r['format_%'], '.0f')} | {_f(r['consistency'], '.2f')} | "
                      f"{_f(r['alpha_%'], '+.2f')} | {_f(r['hit_%'], '.0f')} | {r['n_outcomes']} | "
-                     f"{'$' + _f(r['cost_per_idea'], '.4f') if r['cost_per_idea'] is not None and not pd.isna(r['cost_per_idea']) else '—'} | "
+                     f"{cpi_txt} | "
                      f"{_f(r['latency_s'], '.1f')} | {r['n']} |")
     lines += ["", "## Method", "",
               "- Every contestant (model + prompt version + mode) gets the **same frozen inputs**: the exact snapshot or "

@@ -122,12 +122,21 @@ def sector_heatmap(groups, period="1D", height=430):
         [root], [""], [""], [sum(len(r) for r in groups.values())], [p["bg"]], [p["text"]], [""],
         ["<extra></extra>"])
     for group, rows in groups.items():
-        ids.append(group); labels.append(group); parents.append(root); values.append(len(rows))
-        fills.append(p["panel2"]); fonts.append(p["muted"]); text.append(""); hover.append(f"<b>{group}</b><extra></extra>")
+        ids.append(group)
+        labels.append(group)
+        parents.append(root)
+        values.append(len(rows))
+        fills.append(p["panel2"])
+        fonts.append(p["muted"])
+        text.append("")
+        hover.append(f"<b>{group}</b><extra></extra>")
         for r in rows:
             chg = r.get(key)
             x = max(-1.0, min(1.0, (chg or 0) / rng))
-            ids.append(r["ticker"]); labels.append(r["ticker"]); parents.append(group); values.append(1)
+            ids.append(r["ticker"])
+            labels.append(r["ticker"])
+            parents.append(group)
+            values.append(1)
             fills.append(sample_colorscale(diverging, (x + 1) / 2, colortype="rgb")[0])
             # white text on strong fills; on pale fills (light theme) the theme's text colour
             fonts.append("#ffffff" if (not light or abs(x) > 0.45) else p["text"])
