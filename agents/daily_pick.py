@@ -165,7 +165,7 @@ def choose(scored, recent=(), min_score=MIN_SCORE, min_coverage=MIN_COVERAGE):
 # The message (pure): Telegram (HTML subset, <= 4096 chars), email (designed HTML + plain text), full note (Markdown)
 # --------------------------------------------------------------------------
 DISCLAIMER = ("Paper trading with simulated money. Education only, not financial advice. "
-              "Nothing is traded until you approve it in the app.")
+              "Nothing trades until you approve it in the app.")
 
 
 def _esc(s):
@@ -235,11 +235,14 @@ def compose(result, style="full"):
              f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from your research "
              f"(<b>{pick['score']:.0%}</b> of the weight)", ""]
     shown_rows = matched if style != "short" else sorted(matched, key=lambda r: -r["weight"])[:3]
+    quoted = set()
     for r in shown_rows:
-        s = r["sources"][0]
+        s = next((x for x in r["sources"] if x["quote"] not in quoted), r["sources"][0])
+        repeat = s["quote"] in quoted
+        quoted.add(s["quote"])
         more = f" +{len(r['sources']) - 1}" if len(r["sources"]) > 1 else ""
         lines.append(f"✅ <b>{_esc(r['label'])}</b>: {_esc(r['shown'])}")
-        if style != "short":
+        if style != "short" and not repeat:
             lines.append(f"    <i>“{_esc(_short(s['quote'], 110))}”</i> ({_esc(_short(s['title'], 40))}{more})")
     if style == "short" and len(matched) > len(shown_rows):
         lines.append(f"…and {len(matched) - len(shown_rows)} more")
@@ -294,7 +297,9 @@ def _email_html(result, pick, near):
              f'<div style="color:#c9ced6;margin-top:2px">Fits <b style="color:#fff">{pick["n_matched"]} of '
              f'{pick["n_checked"]}</b> patterns from your research · {pct}% of the weight</div>{bar}</div>')
     rows = []
-    for r in pick["rows"]:
+    ordered = (sorted((r for r in pick["rows"] if r["matched"]), key=lambda r: (-r["weight"], r["label"]))
+               + [r for r in pick["rows"] if r["matched"] is False] + [r for r in pick["rows"] if r["matched"] is None])
+    for r in ordered:
         mark, col = ("✓", green) if r["matched"] else (("✗", red) if r["matched"] is False else ("?", muted))
         src = r["sources"][0]
         more = f" + {len(r['sources']) - 1} more" if len(r["sources"]) > 1 else ""
@@ -315,7 +320,7 @@ def _email_html(result, pick, near):
                + (f'<p style="margin:10px 0;line-height:1.5">{_esc(prop["thesis"])}</p>' if prop.get("thesis") else "")
                + (f'<p style="margin:6px 0;color:{red}">Risks: {_esc(prop["risks"])}</p>' if prop.get("risks") else ""))
     approve = (f'<p style="background:#eef4fd;border-radius:8px;padding:10px 12px;margin:14px 0">An idea for '
-               f'{_esc(pick["ticker"])} is waiting in <b>Approvals</b>. Nothing is traded until you approve it.</p>'
+               f'{_esc(pick["ticker"])} is waiting in <b>Approvals</b>. Nothing trades until you approve it.</p>'
                if result.get("idea_id") else "")
     body = (head + f'<div style="padding:18px 22px;border:1px solid {line};border-top:0;border-radius:0 0 12px 12px">'
             f'<h3 style="font-size:15px;margin:4px 0 6px;color:{ink}">Why it fits your research</h3>'

@@ -68,18 +68,32 @@ CSS = """
 .dp-note { color: var(--muted); font-size: 0.86rem; text-align: center; margin-top: 8px; }
 .dp-empty { text-align: center; padding: 26px 10px; }
 .dp-empty .big { font-size: 1.3rem; font-weight: 750; margin-bottom: 6px; }
+.dp-arc { animation: dp-draw 300ms cubic-bezier(.2,.7,.2,1) both; }
+@keyframes dp-draw { from { stroke-dasharray: 0 var(--circ); } to { stroke-dasharray: var(--dash) var(--circ); } }
+.dp-item { animation: dp-rise 220ms cubic-bezier(.2,.7,.2,1) both; transition: background 150ms cubic-bezier(.2,.7,.2,1); }
+.dp-item:nth-child(2) { animation-delay: 40ms; } .dp-item:nth-child(3) { animation-delay: 80ms; }
+.dp-item:nth-child(4) { animation-delay: 120ms; } .dp-item:nth-child(n+5) { animation-delay: 160ms; }
+.dp-item:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }
+@keyframes dp-rise { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .dp-arc, .dp-item { animation: none; } }
 </style>
 """
 
 
-def _ring(score, matched, checked, size=104):
+DOC_ICON = ('<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" '
+            'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 '
+            '2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg>')
+
+
+def _ring(score, matched, checked, size=104, muted=False):
     """An SVG fit ring: share of the playbook's weight this stock meets."""
     r, c = 42, 2 * 3.14159 * 42
     dash = max(0.0, min(1.0, score)) * c
     return (f'<svg class="dp-ring" width="{size}" height="{size}" viewBox="0 0 100 100" role="img" '
             f'aria-label="fits {matched} of {checked} patterns">'
             f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>'
-            f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--up)" stroke-width="9" stroke-linecap="round" '
+            f'<circle class="dp-arc" cx="50" cy="50" r="{r}" fill="none" stroke="{"var(--muted)" if muted else "var(--up)"}" '
+            f'stroke-width="9" stroke-linecap="round" style="--dash:{dash:.1f};--circ:{c:.1f}" '
             f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
             f'<text x="50" y="55" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">{score:.0%}</text>'
             f'<text x="50" y="71" text-anchor="middle" font-size="13" fill="var(--muted)">fit</text></svg>')
@@ -91,7 +105,7 @@ def _tg_html(text):
 
 
 def _phone(msg, ticker, date):
-    doc = (f'<div class="dp-doc"><div class="dp-doc-ico">MD</div><div><b>{date}_{T.esc(ticker or "nopick")}.md</b><br>'
+    doc = (f'<div class="dp-doc"><div class="dp-doc-ico">{DOC_ICON}</div><div><b>{date}_{T.esc(ticker or "nopick")}.md</b><br>'
            f'<span style="color:#7f91a4">full analysis</span></div></div>') if ticker else ""
     return (f'<div class="dp-phone"><div class="dp-screen"><div class="dp-tg-top"><div class="dp-avatar">AI</div>'
             f'<div><div class="dp-tg-name">AI Trading Firm</div><div class="dp-tg-sub">bot</div></div></div>'
@@ -141,7 +155,7 @@ def page():
     common.page_intro("Daily pick", "One stock a day that fits the patterns in YOUR research, with the full analysis, "
                                     "sent to Telegram or email. It never trades: an idea still needs your approval.",
                       "m7-04-why-you-approve")
-    actions = T.page_header("Daily pick", "One stock a day that fits your research, with a full analysis, on your phone.")
+    actions = T.page_header("Daily pick", "One stock a day that fits your research, sent to your phone.")
     status = svc.delivery_status()
     if actions.button("Find today's pick", type="primary", icon=":material/target:", key="dp_run",
                       help="Screens the stock list against your playbook and writes the analysis "
@@ -174,10 +188,14 @@ def _hero(p, mock, status):
         if not pick:
             best = next((r for r in pay.get("ranked", []) if not r.get("error")), None)
             closest = f"<b>{T.esc(best['ticker'])}</b> at {best['score']:.0%}" if best else "—"
+            ring = _ring(best["score"], best["n_matched"], best["n_checked"], muted=True) if best else ""
+            why = f" ({T.esc(best['why_not'])})" if best and best.get("why_not") else ""
             st.markdown(f'<div class="dp-hero"><div class="dp-eyebrow">Daily pick · {T.esc(p["pick_date"])}</div>'
-                        f'<div class="dp-ticker" style="font-size:1.8rem;margin-top:8px">No pick today</div>'
-                        f'<div class="dp-fit" style="margin-top:8px">Nothing fits your research well enough (the bar is '
-                        f'{dp.MIN_SCORE:.0%}). Closest: {closest}.</div></div>', unsafe_allow_html=True)
+                        f'<div class="dp-row">{ring}<div><div class="dp-ticker" style="font-size:1.8rem">No pick today</div>'
+                        f'<div class="dp-fit" style="margin-top:8px">No stock fits your research well enough. The bar '
+                        f'is {dp.MIN_SCORE:.0%}. Closest: {closest}{why}.</div><div class="dp-rule" style="margin-top:6px">'
+                        f'A forced pick would break your own rules, so the agent sends this note instead.</div>'
+                        f'</div></div></div>', unsafe_allow_html=True)
         else:
             prop = pay.get("proposal") or {}
             act = prop.get("action")
@@ -217,8 +235,8 @@ def _hero(p, mock, status):
         st.markdown(_phone(text, pick and pick["ticker"], p["pick_date"]), unsafe_allow_html=True)
         d = p.get("delivered") or {}
         sent = ", ".join(d.get("sent") or [])
-        note = (f"Sent to {sent}." if sent else (d.get("skipped") or "Saved to the outbox.")).rstrip(".")
-        st.markdown(f'<div class="dp-note">{T.esc(note)}. A copy is in reports/outbox.</div>', unsafe_allow_html=True)
+        note = (f"Sent to {sent}" if sent else (d.get("skipped") or "Saved to the outbox")).rstrip(".")
+        st.markdown(f'<div class="dp-note">{T.esc(note)}. The outbox (reports/outbox) keeps a copy.</div>', unsafe_allow_html=True)
         for e in d.get("errors") or []:
             st.warning(e)
         if not mock and status["channels"]:
@@ -241,9 +259,10 @@ def _tabs(p, mock, status):
             fig = charts.pick_fit_chart(ranked, (pay.get("pick") or {}).get("ticker"), dp.MIN_SCORE)
             if fig:
                 st.plotly_chart(fig, width="stretch", config=charts.PLOT_CONFIG, key="dp_fit")
-            st.caption(f"{len(ranked)} stocks screened against {pay.get('playbook', {}).get('n', '?')} patterns. "
-                       f"A pick needs at least {dp.MIN_SCORE:.0%} fit, data for half the patterns, no earnings within "
-                       f"{dp.EARNINGS_GUARD} trading days, and not picked in the last {dp.COOLDOWN_DAYS} days.")
+            st.caption(f"{len(ranked)} stocks checked against {pay.get('playbook', {}).get('n', '?')} patterns. "
+                       f"The bar is {dp.MIN_SCORE:.0%} fit. A stock also needs data for half the patterns. "
+                       f"It skips stocks with earnings in {dp.EARNINGS_GUARD} trading days, "
+                       f"and repeats within {dp.COOLDOWN_DAYS} days.")
     with t2:
         if pay.get("note"):
             st.markdown(pay["note"])

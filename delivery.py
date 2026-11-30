@@ -104,13 +104,13 @@ def deliver(message, settings, send=False, mock=False, transport=None, outbox=OU
     out = {"outbox": write_outbox(message, outbox), "sent": [], "errors": [], "skipped": None}
     channels = configured(settings)
     if mock:
-        out["skipped"] = "mock mode: nothing is sent"
+        out["skipped"] = "Mock mode: sends nothing"
         return out
     if not send:
-        out["skipped"] = "not sent (preview only)"
+        out["skipped"] = "Preview only: not sent"
         return out
     if not channels:
-        out["skipped"] = "no channel set up (Telegram or email in .env)"
+        out["skipped"] = "No channel set up yet (Telegram or email in .env)"
         return out
     transport = transport or RealTransport()
     for ch in channels:
