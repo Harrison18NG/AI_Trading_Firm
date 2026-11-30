@@ -46,6 +46,7 @@ def delivery_settings():
         "email": {"host": g("SMTP_HOST"), "port": int(g("SMTP_PORT", "465") or 465), "user": g("SMTP_USER"),
                   "password": g("SMTP_PASSWORD"), "to": g("EMAIL_TO"), "from": g("EMAIL_FROM") or g("SMTP_USER")},
         "auto_send": _flag("DAILY_PICK_SEND"),          # run_daily.bat sends only when this is true
+        "style": g("DAILY_PICK_STYLE", "full").lower() if g("DAILY_PICK_STYLE", "full").lower() in ("full", "short") else "full",
         "universe": [t.strip().upper() for t in g("DAILY_PICK_UNIVERSE").split(",") if t.strip()],
     }
 

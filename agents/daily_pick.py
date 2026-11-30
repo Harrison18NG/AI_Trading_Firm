@@ -206,8 +206,13 @@ def md_to_html(md):
     return "\n".join(html)
 
 
-def compose(result):
-    """result: the dict services.run_daily_pick builds. Returns {date, ticker, subject, telegram, plain, html, note_md}."""
+STYLES = ("full", "short")   # the Telegram message: every reason with its quote, or the top 3 reasons only
+
+
+def compose(result, style="full"):
+    """result: the dict services.run_daily_pick builds. style: "full" (every matched reason with the quote from your
+    research) or "short" (top 3 reasons, no quotes). Returns {date, ticker, subject, telegram, plain, html, note_md};
+    the email and the note are always complete."""
     date, pick = result["date"], result.get("pick")
     near = [r for r in result.get("ranked", []) if not pick or r["ticker"] != pick["ticker"]][:4]
     if not pick:
@@ -229,19 +234,23 @@ def compose(result):
     lines = [f"📈 <b>Daily pick · {_esc(t)}</b> · {_esc(date)}",
              f"Fits <b>{pick['n_matched']} of {pick['n_checked']}</b> patterns from your research "
              f"(<b>{pick['score']:.0%}</b> of the weight)", ""]
-    for r in matched:
+    shown_rows = matched if style != "short" else sorted(matched, key=lambda r: -r["weight"])[:3]
+    for r in shown_rows:
         s = r["sources"][0]
         more = f" +{len(r['sources']) - 1}" if len(r["sources"]) > 1 else ""
         lines.append(f"✅ <b>{_esc(r['label'])}</b>: {_esc(r['shown'])}")
-        lines.append(f"    <i>“{_esc(_short(s['quote'], 110))}”</i> ({_esc(_short(s['title'], 40))}{more})")
-    if missed:
+        if style != "short":
+            lines.append(f"    <i>“{_esc(_short(s['quote'], 110))}”</i> ({_esc(_short(s['title'], 40))}{more})")
+    if style == "short" and len(matched) > len(shown_rows):
+        lines.append(f"…and {len(matched) - len(shown_rows)} more")
+    if missed and style != "short":
         lines += ["", "Not matched: " + ", ".join(f"{_esc(r['label'])} ({_esc(r['shown'])})" for r in missed)]
     view = verdict.get("view") or {"BUY": "Bullish", "SELL": "Bearish"}.get(prop.get("action"), "Neutral")
     lines += ["", f"🧠 <b>Analyst</b>: {_esc(view)} · conviction {prop.get('conviction', '?')}/5 · "
               f"{'proposes <b>' + _esc(prop.get('action')) + '</b>' if prop.get('action') in ('BUY', 'SELL') else 'no trade'}"]
     if prop.get("thesis"):
         lines.append(f"{_esc(_short(prop['thesis'], 400))}")
-    if prop.get("risks"):
+    if prop.get("risks") and style != "short":
         lines.append(f"⚠️ Risks: {_esc(_short(prop['risks'], 300))}")
     if near:
         lines += ["", "Runners-up: " + ", ".join(f"{_esc(r['ticker'])} {r['score']:.0%}" for r in near)]

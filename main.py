@@ -369,11 +369,34 @@ def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
         sys.exit(f"!! Could not push.\n{e}")
 
 
-def cmd_playbook(mock=False):
-    """Learn the playbook from research_docs/ (or the SAMPLE notes). Free: code, no AI."""
-    pb = svc.learn_playbook()
+def cmd_playbook(mock=False, ai=False, dry_run=False, yes=False):
+    """Learn the playbook from research_docs/ (or the SAMPLE notes). Free: code, no AI.
+    --ai: Claude reads the documents instead (code still checks every quote); shows the cost first."""
+    if ai:
+        est = svc.playbook_ai_estimate()
+        print(f"AI refinement: {est['docs']} documents, about {est['input_tokens']:,} tokens in, "
+              f"~US${est['cost']:.3f} on {est['model']}" + (" (MOCK: free, code extraction)" if mock else ""))
+        if est["truncated"]:
+            print("  ! Your documents are longer than the limit; the end of the set is cut.")
+        if dry_run:
+            print("Dry run: nothing was called or spent.")
+            return
+        if not mock and not yes and input("Run it? [y/N] ").strip().lower() != "y":
+            print("Not run.")
+            return
+        try:
+            pb = svc.learn_playbook_ai(mock)
+        except ValueError as e:
+            sys.exit(str(e))
+        r = pb["report"]
+        if not r.get("mock"):
+            print(f"Spent ~US${pb['cost']:.4f}. Dropped by the checks: {r['quote_not_found']} quotes not found word "
+                  f"for word, {r['unknown_signal']} unknown signals, {r['threshold_reset']} thresholds out of range.")
+    else:
+        pb = svc.learn_playbook()
     docs = pb["docs"]
-    print(f"Learned from {len(docs)} document(s){' (SAMPLE notes: add your own to research_docs/)' if any(d['sample'] for d in docs) else ''}:")
+    sample = " (SAMPLE notes: add your own to research_docs/)" if any(d["sample"] for d in docs) else ""
+    print(f"Learned from {len(docs)} document(s){sample}:")
     for d in docs:
         print(f"  - {d['title']}")
     for s in pb.get("skipped", []):
@@ -389,9 +412,19 @@ def cmd_playbook(mock=False):
     print("\nSaved research_docs/playbook.json and playbook.md (edit, or switch patterns off in the app).")
 
 
-def cmd_daily_pick(mock=False, send=False, force=False, auto=False):
+def cmd_daily_pick(mock=False, send=False, force=False, auto=False, test=False):
     """Today's ONE pick: screen, analyse, compose, deliver. --send sends to Telegram/email (set up in .env);
     --auto sends only if DAILY_PICK_SEND=true (for run_daily.bat). Mock never sends."""
+    if test:
+        try:
+            out = svc.send_test(mock)
+        except ValueError as e:
+            sys.exit(str(e))
+        print(f"Test message sent to: {', '.join(out['sent']) or 'nothing'}"
+              + (f" ({out['skipped']})" if out.get("skipped") else ""))
+        for e in out["errors"]:
+            print(f"  ! {e}")
+        return
     if auto:
         send = svc.delivery_status()["auto_send"]
     r = svc.run_daily_pick(mock, send=send, force=force, progress=lambda m: print("  " + m))
@@ -399,7 +432,7 @@ def cmd_daily_pick(mock=False, send=False, force=False, auto=False):
         print(f"Today's pick already exists (#{r['id']}). Use --force to pick again.")
     pay = r["payload"]
     if r["status"] == "no_pick":
-        print(f"\nNo pick today: nothing fits your research well enough. Closest: "
+        print("\nNo pick today: nothing fits your research well enough. Closest: "
               + ", ".join(f"{x['ticker']} {x['score']:.0%} ({x.get('why_not')})" for x in pay["ranked"][:3]))
     else:
         pick, prop = pay["pick"], pay.get("proposal") or {}
@@ -568,6 +601,8 @@ if __name__ == "__main__":
     p.add_argument("--reset", action="store_true", help="for demo-seed: clear all mock-mode data first")
     p.add_argument("--send", action="store_true", help="for daily-pick: send to Telegram/email (set up in .env)")
     p.add_argument("--force", action="store_true", help="for daily-pick: pick again even if today has one")
+    p.add_argument("--test", action="store_true", help="for daily-pick: send a short test message to check the setup")
+    p.add_argument("--ai", action="store_true", help="for playbook: let Claude read the research (shows the cost first)")
     args = p.parse_args()
     try:
         if args.command == "watchlist":
@@ -582,8 +617,10 @@ if __name__ == "__main__":
             cmd_ask(args.mock, " ".join(x for x in (args.ticker, args.extra) if x))
         elif args.command == "report":
             cmd_report(args.mock, args.weekly)
+        elif args.command == "playbook":
+            cmd_playbook(args.mock, args.ai, args.dry_run, args.yes)
         elif args.command == "daily-pick":
-            cmd_daily_pick(args.mock, args.send, args.force, args.auto)
+            cmd_daily_pick(args.mock, args.send, args.force, args.auto, args.test)
         elif args.command == "demo-seed":
             cmd_demo_seed(True, args.reset)
         elif args.command == "tournament":

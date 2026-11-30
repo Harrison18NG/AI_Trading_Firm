@@ -181,7 +181,12 @@ def _hero(p, mock, status):
                 if "Approvals" in common.PAGES:
                     c2.page_link(common.PAGES["Approvals"], label="Go to Approvals", icon=":material/task_alt:")
     with right:
-        st.markdown(_phone(msg.get("telegram") or "", pick and pick["ticker"], p["pick_date"]), unsafe_allow_html=True)
+        style = st.segmented_control(
+            "Message", ["full", "short"], default=status.get("style", "full"), key="dp_style",
+            format_func={"full": "Full message", "short": "Short message"}.get, label_visibility="collapsed",
+            help="Preview both. The one that is sent is set by DAILY_PICK_STYLE in .env (default: full).") or "full"
+        text = dp.compose(pay, style)["telegram"] if pay.get("date") else (msg.get("telegram") or "")
+        st.markdown(_phone(text, pick and pick["ticker"], p["pick_date"]), unsafe_allow_html=True)
         d = p.get("delivered") or {}
         sent = ", ".join(d.get("sent") or [])
         note = (f"Sent to {sent}." if sent else (d.get("skipped") or "Saved to the outbox.")).rstrip(".")
@@ -239,11 +244,30 @@ def _playbook():
     head = st.container(horizontal=True, vertical_alignment="center")
     head.markdown(f"**Learned from {len(docs)} document{'s' if len(docs) != 1 else ''}**"
                   + (" · SAMPLE notes (add your own to research_docs/)" if sample else ""))
-    if head.button("Re-learn from research_docs/", icon=":material/refresh:", key="dp_relearn"):
+    if head.button("Re-learn from research_docs/", icon=":material/refresh:", key="dp_relearn",
+                   help="Free: code finds the patterns your documents share."):
         out = common.guard(svc.learn_playbook)
         if out:
             st.toast(f"Learned {len(out['patterns'])} patterns from {len(out['docs'])} documents.")
             st.rerun()
+    est = common.quiet(svc.playbook_ai_estimate)
+    with head.popover("Refine with AI", icon=":material/auto_awesome:"):
+        mock = common.is_mock()
+        st.markdown("Claude reads your documents and finds the shared patterns in prose too. Code still checks every "
+                    "quote word for word and keeps only signals it can test.")
+        if est:
+            st.caption(f"About {est['input_tokens']:,} tokens · ~US${est['cost']:.3f} on {est['model']}"
+                       + (" · mock mode: free, uses the code extraction" if mock else "")
+                       + (" · your documents are longer than the limit; the end is cut" if est["truncated"] else ""))
+        if st.button("Run AI refinement" + ("" if mock else f" (~US${(est or {}).get('cost', 0):.2f})"),
+                     key="dp_ai", type="primary"):
+            with st.spinner("Reading your research..."):
+                out = common.guard(svc.learn_playbook_ai, mock)
+            if out:
+                r = out["report"]
+                st.toast(f"{len(out['patterns'])} patterns" + ("" if r.get("mock") else
+                         f" · dropped {r['quote_not_found']} quotes not found word for word"))
+                st.rerun()
     st.caption(" · ".join(d["title"] for d in docs))
     pats = pb.get("patterns", [])
     if pats:
@@ -282,11 +306,22 @@ def _history_and_setup(mock, status):
     if hist:
         rows = [{"Date": h["pick_date"], "Pick": h["ticker"] or "no pick", "Fit": (h["score"] or 0) * 100,
                  "Patterns": f"{h['n_matched']}/{h['n_checked']}" if h["ticker"] else "",
-                 "Idea": f"#{h['idea_id']}" if h["idea_id"] else "",
+                 "Since pick": h.get("ret_pct"), "vs S&P 500": h.get("alpha_pct"),
+                 "Idea": (f"#{h['idea_id']} · {str(h.get('idea_status') or '').replace('_', ' ')}" if h["idea_id"]
+                          else ("analyst said no trade" if h["ticker"] else "")),
                  "Sent to": ", ".join((h["delivered"] or {}).get("sent") or []) or "outbox"} for h in hist]
         common.table(pd.DataFrame(rows), key="dp_hist", column_config={
-            "Fit": st.column_config.ProgressColumn("Fit", format="%.0f%%", min_value=0, max_value=100)})
-        st.caption("Picks become ideas (source: Daily pick), so the Performance scorecard measures them like every other idea.")
+            "Fit": st.column_config.ProgressColumn("Fit", format="%.0f%%", min_value=0, max_value=100),
+            "Since pick": common.COLS.pct("Since pick", help="The pick's return since the day it was made"),
+            "vs S&P 500": common.COLS.pct("vs S&P 500", help=common.term_help("alpha"))})
+        scored = [h for h in hist if h.get("alpha_pct") is not None]
+        if scored:
+            beat = sum(h["alpha_pct"] > 0 for h in scored)
+            st.caption(f"{beat} of {len(scored)} scored picks beat the S&P 500 so far"
+                       + (" (too few to judge: wait for 20+)." if len(scored) < 20 else "."))
+        else:
+            st.caption("Returns appear once Performance has scored a pick (a trading day or more after it). "
+                       "Picks become ideas (source: Daily pick), so the scorecard measures them like every other idea.")
     else:
         T.empty_state("No picks yet.")
     st.markdown("#### Delivery")
@@ -294,6 +329,13 @@ def _history_and_setup(mock, status):
     st.markdown(("Set up: **" + ", ".join(ch) + "**." if ch else "No channel set up yet: picks go to the outbox and this page.")
                 + (" Daily sending is **on** (DAILY_PICK_SEND=true)." if status["auto_send"] else
                    " Daily sending is **off**; turn it on with DAILY_PICK_SEND=true in .env."))
+    if ch:
+        if st.button("Send a test message", icon=":material/check_circle:", key="dp_test", disabled=mock,
+                     help="Mock mode never sends. Switch it off to test." if mock else "Sends a short 'connected' message."):
+            out = common.guard(svc.send_test, mock)
+            if out:
+                (st.success if out["sent"] and not out["errors"] else st.warning)(
+                    f"Sent to: {', '.join(out['sent']) or 'nothing'}" + (f" · {'; '.join(out['errors'])}" if out["errors"] else ""))
     with st.expander("How to connect Telegram (2 minutes, free)", icon=":material/send:"):
         st.markdown(
             "1. In Telegram, open **@BotFather**, send `/newbot`, pick a name. Copy the **token** it gives you.\n"

@@ -729,6 +729,42 @@ def learn_playbook():
     return {**saved, "skipped": skipped}
 
 
+PLAYBOOK_AI_CAP = 1.00   # US$: a refinement estimated above this is refused (raise it with max_cost)
+
+
+def playbook_ai_estimate():
+    from agents import playbook as pbk
+    from agents import playbook_ai
+
+    docs, _ = pbk.load_docs()
+    return {**playbook_ai.estimate(docs), "docs": len(docs)}
+
+
+def learn_playbook_ai(mock=False, max_cost=PLAYBOOK_AI_CAP, call=None):
+    """Claude reads the research and proposes the playbook; code keeps only what it can verify (signals from the
+    catalogue, word-for-word quotes, thresholds in range). Mock = the free code extraction. Logged as a run."""
+    from agents import playbook as pbk
+    from agents import playbook_ai
+
+    docs, skipped = pbk.load_docs()
+    est = playbook_ai.estimate(docs)
+    if not mock:
+        require_keys(mock)
+        if est["cost"] > max_cost:
+            raise ValueError(f"Estimated US${est['cost']:.2f} is above the US${max_cost:.2f} cap. "
+                             "Remove some documents or raise the cap.")
+    new, report, usage = playbook_ai.refine(docs, mock, call)
+    old = pbk.load()
+    off = {p["id"] for p in (old or {}).get("patterns", []) if not p.get("enabled", True)}
+    for p in new["patterns"]:
+        p["enabled"] = p["id"] not in off
+    saved = pbk.save(new, learned_at=db.now_utc())
+    cost = config.estimate_cost(usage.get("model"), usage.get("input_tokens"), usage.get("output_tokens")) if usage else 0
+    db.log_run(db.connect(), "playbook", None if mock else usage.get("model"), mock, usage or {},
+               json.dumps({"report": report, "patterns": len(new["patterns"]), "usage": {"cost": round(cost, 5)}}))
+    return {**saved, "skipped": skipped, "report": report, "estimate": est, "cost": cost}
+
+
 def get_playbook():
     from agents import playbook as pbk
 
@@ -813,8 +849,12 @@ def _pick_row(row):
 
 
 def pick_history(mock=False, limit=30):
-    rows = db.connect().execute("SELECT * FROM daily_picks WHERE mock=? ORDER BY pick_date DESC, id DESC LIMIT ?",
-                                (int(mock), limit)).fetchall()
+    """Past picks, newest first, each with how it has done so far (from Performance's scoring of its idea:
+    return and alpha vs SPY since the pick; None until the idea is at least a trading day old and scored)."""
+    rows = db.connect().execute(
+        "SELECT p.*, i.status AS idea_status, s.ret_pct, s.alpha_pct, s.days_held FROM daily_picks p "
+        "LEFT JOIN ideas i ON i.id = p.idea_id LEFT JOIN idea_scores s ON s.idea_id = p.idea_id "
+        "WHERE p.mock=? ORDER BY p.pick_date DESC, p.id DESC LIMIT ?", (int(mock), limit)).fetchall()
     return [_pick_row(r) for r in rows]
 
 
@@ -869,7 +909,7 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
                  json.dumps(prop.get("evidence") or []), prop.get("risks") or "")).lastrowid
             conn.commit()
     result["idea_id"] = idea_id
-    message = dp.compose(result)
+    message = dp.compose(result, config.delivery_settings()["style"])
     result["message"] = {k: message[k] for k in ("subject", "telegram", "plain", "html")}
     delivered = deliver_message(message, send, mock, transport)
     cur = conn.execute(
@@ -897,7 +937,7 @@ def send_pick(pick_id, transport=None):
     if not row:
         raise ValueError(f"No daily pick #{pick_id}.")
     p = _pick_row(row)
-    message = dp.compose(p["payload"])
+    message = dp.compose(p["payload"], config.delivery_settings()["style"])
     out = deliver_message(message, send=True, mock=bool(p["mock"]), transport=transport)
     sent = sorted(set((p["delivered"] or {}).get("sent", [])) | set(out["sent"]))
     out = {**out, "sent": sent}
@@ -906,12 +946,26 @@ def send_pick(pick_id, transport=None):
     return out
 
 
+def send_test(mock=False, transport=None):
+    """Send a short 'connected' message to every channel set up in .env, to check the setup. Never in mock mode."""
+    if mock:
+        raise ValueError("Mock mode never sends anything. Switch mock mode off to test Telegram or email.")
+    date = local_date()
+    text = ("✅ <b>AI Trading Firm is connected.</b>\nYour Daily pick will arrive here each morning: one stock that fits "
+            "your research, with the full analysis.\n<i>Paper trading only. Nothing trades without your approval.</i>")
+    message = {"date": date, "ticker": "test", "subject": "AI Trading Firm: connection test",
+               "telegram": text, "plain": "AI Trading Firm is connected. Your Daily pick will arrive here.\n",
+               "html": "<p><b>AI Trading Firm is connected.</b> Your Daily pick will arrive here each morning.</p>",
+               "note_md": ""}
+    return deliver_message(message, send=True, mock=False, transport=transport)
+
+
 def delivery_status():
     """Which channels are set up (names only, never the values)."""
     import delivery
 
     s = config.delivery_settings()
-    return {"channels": delivery.configured(s), "auto_send": s["auto_send"]}
+    return {"channels": delivery.configured(s), "auto_send": s["auto_send"], "style": s["style"]}
 
 
 DEMO_QUESTIONS = ["Which sector made the most money?", "Do my rejections beat the AI's ideas?",
