@@ -28,20 +28,23 @@ CSS = """
 .dp-miss { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: .86rem; }
 .dp-miss b { font-weight: 650; }
 .dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: nowrap; }
-@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; } .dp-val { grid-column: 2; text-align: left; } .dp-quote { grid-column: 1 / 3; } }
+@media (max-width: 640px) { .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 84px; height: 84px; } .dp-ticker { font-size: 2rem; } .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; } .intro { display: none; } .st-key-dp_run button { width: 100%; } }
 .dp-ring text { font-family: var(--mono); }
 .dp-fit { font-size: 1.02rem; line-height: 1.45; }
 .dp-fit b { color: var(--text); }
 .dp-why { border-top: 1px solid var(--border); margin-top: 14px; }
-.dp-item { display: grid; grid-template-columns: 26px 1fr auto; gap: 4px 10px; padding: 10px 2px; border-bottom: 1px solid var(--border); }
+.dp-item { display: grid; grid-template-columns: 26px 1fr; gap: 4px 12px; padding: 12px 2px; border-bottom: 1px solid var(--border); }
+.dp-top { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.dp-from { margin-top: 4px; font-size: 0.86rem; color: var(--muted); font-style: normal; }
+.dp-from b { font-weight: 600; color: var(--text); opacity: .85; }
 .dp-mark { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 0.86rem; font-weight: 800; }
 .dp-mark.ok { background: color-mix(in srgb, var(--up) 18%, transparent); color: var(--up); }
 .dp-mark.no { background: color-mix(in srgb, var(--down) 15%, transparent); color: var(--down); }
 .dp-mark.na { background: var(--panel2); color: var(--muted); }
 .dp-label { font-weight: 650; }
-.dp-rule { color: var(--muted); font-size: 0.86rem; }
+.dp-rule { color: var(--muted); font-size: 0.86rem; margin: 1px 0 6px; }
 .dp-val { font-family: var(--mono); font-size: .88rem; text-align: right; white-space: nowrap; }
-.dp-quote { grid-column: 2 / 4; color: var(--muted); font-size: 0.86rem; border-left: 2px solid var(--border); padding-left: 10px; }
+.dp-quote { color: var(--muted); font-size: 0.86rem; border-left: 2px solid var(--border); padding-left: 10px; }
 .dp-quote i { color: var(--text); opacity: .9; }
 .dp-src { display: inline-block; font-size: 0.86rem; border: 1px solid var(--border); border-radius: 99px; padding: 0 7px;
           margin-left: 4px; color: var(--muted); white-space: nowrap; }
@@ -78,8 +81,8 @@ def _ring(score, matched, checked, size=104):
             f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--panel2)" stroke-width="9"/>'
             f'<circle cx="50" cy="50" r="{r}" fill="none" stroke="var(--up)" stroke-width="9" stroke-linecap="round" '
             f'stroke-dasharray="{dash:.1f} {c:.1f}" transform="rotate(-90 50 50)"/>'
-            f'<text x="50" y="49" text-anchor="middle" font-size="24" font-weight="800" fill="var(--text)">{matched}/{checked}</text>'
-            f'<text x="50" y="67" text-anchor="middle" font-size="15" fill="var(--muted)">{score:.0%} fit</text></svg>')
+            f'<text x="50" y="55" text-anchor="middle" font-size="26" font-weight="800" fill="var(--text)">{score:.0%}</text>'
+            f'<text x="50" y="71" text-anchor="middle" font-size="13" fill="var(--muted)">fit</text></svg>')
 
 
 def _tg_html(text):
@@ -105,14 +108,16 @@ def _why_html(rows):
     for r in matched:
         cls, mark = ("ok", "✓") if r["matched"] else (("no", "✕") if r["matched"] is False else ("na", "?"))
         src = r["sources"][0]
-        more = "".join(f'<span class="dp-src" title="{T.esc(s["quote"])}">{T.esc(_short(s["title"], 28))}</span>'
-                       for s in r["sources"][1:])
+        titles = [x["title"] for x in r["sources"]]
+        src_line = "From " + " · ".join(f"<b>{T.esc(t)}</b>" for t in titles[:2]) + (
+            f" +{len(titles) - 2} more" if len(titles) > 2 else "")
         items.append(
-            f'<div class="dp-item"><div class="dp-mark {cls}">{mark}</div>'
-            f'<div><span class="dp-label">{T.esc(r["label"])}</span> <span class="dp-rule">· {T.esc(r["rule"])}</span></div>'
-            f'<div class="dp-val">{T.esc(r["shown"])}</div>'
-            f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><span class="dp-src">{T.esc(_short(src["title"], 34))}</span>{more}</div>'
-            "</div>")
+            f'<div class="dp-item"><div class="dp-mark {cls}">{mark}</div><div class="dp-body">'
+            f'<div class="dp-top"><span class="dp-label">{T.esc(r["label"])}</span>'
+            f'<span class="dp-val">{T.esc(r["shown"])}</span></div>'
+            f'<div class="dp-rule">{T.esc(r["rule"][:1].upper() + r["rule"][1:])}</div>'
+            f'<div class="dp-quote"><i>“{T.esc(src["quote"])}”</i><div class="dp-from">{src_line}</div></div>'
+            "</div></div>")
     miss = ""
     if missed or nodata:
         chips = "".join(f'<span class="dp-chip" title="{T.esc(r["rule"])}">✕ {T.esc(r["label"])} · {T.esc(r["shown"])}</span>'
@@ -188,14 +193,22 @@ def _hero(p, mock, status):
                 f'<div class="dp-fit" style="margin-top:8px">Fits <b>{pick["n_matched"]} of {pick["n_checked"]}</b> '
                 f'patterns from your research</div><div style="margin-top:8px">{pills}</div></div></div>'
                 f'{_why_html(pick["rows"])}</div>', unsafe_allow_html=True)
-            if prop.get("thesis"):
-                st.markdown(f"**The analyst's view.** {prop['thesis']}")
-            if p.get("idea_id"):
-                c1, c2 = st.columns([3, 2], vertical_alignment="center")
-                c1.caption(f"Idea #{p['idea_id']} is waiting for Risk and your approval. Nothing trades until you approve it.")
-                if "Approvals" in common.PAGES:
-                    c2.page_link(common.PAGES["Approvals"], label="Go to Approvals", icon=":material/task_alt:")
+            with st.container(border=True):
+                head = (f"**Analyst proposes {act}** · conviction {prop.get('conviction', '?')}/5" if act in ("BUY", "SELL")
+                        else "**The analyst would not trade it** (no proposal)")
+                st.markdown(head)
+                if prop.get("thesis"):
+                    st.markdown(prop["thesis"])
+                if prop.get("risks"):
+                    st.caption(f"Risks: {prop['risks']}")
+                if p.get("idea_id"):
+                    c1, c2 = st.columns([3, 2], vertical_alignment="center")
+                    c1.caption(f"Idea #{p['idea_id']} is waiting for Risk and your approval. Nothing trades until you approve it.")
+                    if "Approvals" in common.PAGES:
+                        c2.page_link(common.PAGES["Approvals"], label="Review in Approvals", icon=":material/task_alt:",
+                                     width="stretch")
     with right:
+        st.markdown('<div class="dp-h" style="margin-top:0">What lands on your phone</div>', unsafe_allow_html=True)
         style = st.segmented_control(
             "Message", ["full", "short"], default=status.get("style", "full"), key="dp_style",
             format_func={"full": "Full message", "short": "Short message"}.get, label_visibility="collapsed",
@@ -295,7 +308,7 @@ def _playbook():
         c1.toggle("On", value=x.get("enabled", True), key=f"dp_pat_{x['id']}", label_visibility="collapsed",
                   on_change=_toggle, args=(x["id"],))
         quotes = "".join(f'<div class="dp-quote" style="margin:4px 0"><i>“{T.esc(s["quote"])}”</i>'
-                         f'<span class="dp-src">{T.esc(_short(s["title"], 34))}</span></div>' for s in x["sources"])
+                         f'<div class="dp-from">From <b>{T.esc(s["title"])}</b></div></div>' for s in x["sources"])
         c2.markdown(f'<div><span class="dp-label">{T.esc(x["label"])}</span> <span class="dp-rule">· {T.esc(x["rule"])} · '
                     f'{x["weight"]} documents</span></div>{quotes}', unsafe_allow_html=True)
     a, b = st.columns(2)

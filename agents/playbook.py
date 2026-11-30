@@ -234,11 +234,12 @@ def extract_playbook(docs, min_docs=MIN_DOCS):
             hits = [s for s in sentences(d.text) if mentions(sig, s)]
             if not hits:
                 continue
-            # the quote: a prose sentence stating a number, else a checklist line, else the first mention
+            # the quote: a prose sentence (with a number first), which says why; a checklist line only when the
+            # document has nothing else (a checklist line tends to repeat the rule word for word)
             with_num = [s for s in hits if stated_threshold(sig, s) is not None]
-            prose_num = [s for s in with_num if not _is_bullet(d.text, s)]
-            bullets = [s for s in hits if _is_bullet(d.text, s)]
-            quote = (prose_num or with_num or bullets or hits)[0]
+            prose = [s for s in hits if not _is_bullet(d.text, s)]
+            prose_num = [s for s in prose if s in with_num]
+            quote = (prose_num or prose or with_num or hits)[0]
             sources.append({"doc": d.name, "title": d.title, "quote": quote})
             if with_num:
                 stated.append(stated_threshold(sig, with_num[0]))
