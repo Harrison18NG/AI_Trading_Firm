@@ -92,6 +92,17 @@ CSS = """
 """
 
 
+def _result_text(r, lead):
+    """The toast after a run, in the words of what actually happened."""
+    pay = r.get("payload") or {}
+    if r["status"] == "picked":
+        return f"{lead}: {r['ticker']}, {r['score']:.0%} fit to your research."
+    if r["status"] == "skipped":
+        return pay.get("skip_reason") or "No new trading day since the last pick."
+    if r["status"] == "failed":
+        return pay.get("error") or "Market data unavailable. Nothing was saved; try again later."
+    return "No stock fits your research well enough today."
+
 def _bar_tick(bar, r):
     """A short tick across the ring at the pick bar (e.g. 60%), so a muted ring can't read as a pass."""
     import math
@@ -222,8 +233,7 @@ def page():
             r = common.guard(svc.run_daily_pick, mock, False, False, box.write)   # today's pick if it exists
             box.update(label="Done" if r else "Failed", state="complete" if r else "error")
         if r:
-            st.session_state["dp_toast"] = (f"Today's pick: {r['ticker']}, {r['score']:.0%} fit to your research."
-                                            if r["status"] == "picked" else "No stock fits your research well enough today.")
+            st.session_state["dp_toast"] = _result_text(r, "Today's pick")
         st.rerun()
     if t := st.session_state.pop("dp_toast", None):
         st.toast(t, icon=":material/target:")
@@ -237,8 +247,7 @@ def page():
                 with st.spinner("Finding today's pick again..."):
                     r = common.guard(svc.run_daily_pick, mock, False, True)
                 if r:
-                    st.session_state["dp_toast"] = (f"Picked again: {r['ticker']}, {r['score']:.0%} fit."
-                                                    if r["status"] == "picked" else "No stock fits well enough.")
+                    st.session_state["dp_toast"] = _result_text(r, "Picked again")
                 st.rerun()
     history = common.quiet(svc.pick_history, mock, 30) or []
     p = today or (history[0] if history else None)
@@ -398,6 +407,8 @@ def _playbook():
                 st.toast(f"{len(out['patterns'])} patterns" + ("" if r.get("mock") else
                          f" · dropped {r['quote_not_found']} quotes not found word for word"))
                 st.rerun()
+    if pb.get("notice"):
+        st.info(pb["notice"], icon=":material/info:")
     st.caption(" · ".join(d["title"] for d in docs))
     pats = pb.get("patterns", [])
     if pats:
@@ -425,6 +436,11 @@ def _playbook():
         st.caption("No market data can test these, so they're listed, never guessed.")
         for x in pb.get("not_checkable", []) or []:
             st.markdown(f"- “{x['idea']}” · *{x['title']}*")
+    if pb.get("conflicting"):
+        st.markdown("#### Documents that lean the other way")
+        st.caption("These sentences talk about a pattern but say the opposite, so they never count as support.")
+        for x in pb["conflicting"]:
+            st.markdown(f"- {x['label']} · “{x['quote']}” · *{x['title']}*")
 
 
 def _toggle(pattern_id):

@@ -372,6 +372,8 @@ def cmd_publish(mock, demo=False, push=False, auto=False, yes=False):
 def cmd_playbook(mock=False, ai=False, dry_run=False, yes=False):
     """Learn the playbook from research_docs/ (or the SAMPLE notes). Free: code, no AI.
     --ai: Claude reads the documents instead (code still checks every quote); shows the cost first."""
+    from agents.daily_pick import excerpt
+
     if ai:
         est = svc.playbook_ai_estimate()
         print(f"AI refinement: {est['docs']} documents, about {est['input_tokens']:,} tokens in, "
@@ -404,9 +406,13 @@ def cmd_playbook(mock=False, ai=False, dry_run=False, yes=False):
     print(f"\n{len(pb['patterns'])} patterns (each in at least {pb['min_docs']} documents), checked every day:")
     for p in pb["patterns"]:
         print(f"  [{'on ' if p.get('enabled', True) else 'off'}] {p['label']:36} {p['rule']}  ({p['weight']} docs)")
-        print(f"        \"{p['sources'][0]['quote'][:110]}\" ({p['sources'][0]['title'][:40]})")
+        print(f"        \"{excerpt(p['id'], p['sources'][0]['quote'], 110)}\" ({p['sources'][0]['title'][:40]})")
     if pb["single_doc"]:
         print("\nMentioned by only one document (not used): " + ", ".join(p["label"] for p in pb["single_doc"]))
+    for c in pb.get("conflicting") or []:
+        print(f"  ! {c['title'][:40]} leans the other way on \"{c['label']}\" (not counted): \"{c['quote'][:90]}\"")
+    if pb.get("notice"):
+        print(f"\n! {pb['notice']}")
     if pb["not_checkable"]:
         print("Can't be checked on market data: " + "; ".join(f"\"{n['idea']}\"" for n in pb["not_checkable"]))
     print("\nSaved research_docs/playbook.json and playbook.md (edit, or switch patterns off in the app).")
@@ -427,10 +433,18 @@ def cmd_daily_pick(mock=False, send=False, force=False, auto=False, test=False):
         return
     if auto:
         send = svc.delivery_status()["auto_send"]
-    r = svc.run_daily_pick(mock, send=send, force=force, progress=lambda m: print("  " + m))
+    try:
+        r = svc.run_daily_pick(mock, send=send, force=force, progress=lambda m: print("  " + m))
+    except ValueError as e:
+        sys.exit(str(e))
+    pay = r["payload"]
+    if r["status"] == "failed":   # a data outage: nothing saved or sent, the next run tries again
+        sys.exit(pay["error"])
     if r.get("reused"):
         print(f"Today's pick already exists (#{r['id']}). Use --force to pick again.")
-    pay = r["payload"]
+    if r["status"] == "skipped":
+        print(f"\nNo pick today: {pay.get('skip_reason')} The last pick stands; nothing was sent.")
+        return
     if r["status"] == "no_pick":
         print("\nNo pick today: nothing fits your research well enough. Closest: "
               + ", ".join(f"{x['ticker']} {x['score']:.0%} ({x.get('why_not')})" for x in pay["ranked"][:3]))

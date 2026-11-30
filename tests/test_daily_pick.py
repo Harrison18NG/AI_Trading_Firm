@@ -406,10 +406,12 @@ def test_day_always_ends_even_when_all_data_fails(tmp_path, monkeypatch):
         raise TimeoutError("data source down")
 
     monkeypatch.setattr(analyst, "gather", boom)
-    r = svc.run_daily_pick(mock=True, date="2026-12-01")
-    assert r["status"] == "no_pick" and r["idea_id"] is None
-    assert all(x["why_not"] == "data unavailable" for x in r["payload"]["ranked"])
-    assert (tmp_path / "outbox").exists() and list((tmp_path / "outbox").iterdir())
+    fake = FakeTransport()
+    r = svc.run_daily_pick(mock=True, date="2026-12-01", transport=fake)
+    # the day ends (no crash), but an outage is not "nothing fits": nothing saved, nothing sent, so a re-run retries
+    assert r["status"] == "failed" and r["id"] is None and "unavailable" in r["payload"]["error"]
+    assert fake.calls == [] and not (tmp_path / "outbox").exists()
+    assert db.connect().execute("SELECT COUNT(*) FROM daily_picks").fetchone()[0] == 0
 
 
 def test_ai_quote_must_be_about_its_signal_and_ideas_must_be_in_the_doc():
@@ -538,3 +540,87 @@ def test_no_new_trading_day_means_no_new_pick(day, monkeypatch):
     assert sunday["idea_id"] is None and "No new US trading day" in sunday["payload"]["skip_reason"]
     ideas = db.connect().execute("SELECT COUNT(*) FROM ideas WHERE source='playbook'").fetchone()[0]
     assert ideas == (1 if first["idea_id"] else 0)
+
+
+# --------------------------------------------------------------------------
+# Review round 2
+# --------------------------------------------------------------------------
+def test_a_document_that_leans_the_other_way_is_not_support():
+    up = pbk.Doc("a.md", "A", "Buy stocks trading above the 200-day average.")
+    down = pbk.Doc("b.md", "B", "We like beaten-down names trading below the 200-day average.")
+    pb = pbk.extract_playbook([up, down])
+    assert "above_200d" not in [p["id"] for p in pb["patterns"]]
+    assert [(c["signal"], c["doc"]) for c in pb["conflicting"]] == [("above_200d", "b.md")]
+    rsi = pbk.extract_playbook([pbk.Doc("a.md", "A", "Buy when RSI is oversold, under 30."),
+                                pbk.Doc("b.md", "B", "RSI above 70 is where we sell strength.")])
+    assert "rsi_reset" not in [p["id"] for p in rsi["patterns"] + rsi["single_doc"]]
+    growth = pbk.extract_playbook([pbk.Doc("a.md", "A", "Revenue growth under 5% is okay."),
+                                   pbk.Doc("b.md", "B", "Revenue growth of at least 20% a year.")])
+    rg = [p for p in growth["patterns"] + growth["single_doc"] if p["id"] == "revenue_growth"][0]
+    assert rg["weight"] == 1 and rg["threshold"] == 20.0 and "5%" not in rg["rule"]
+    # "..., not just the price" does not reject the revisions it follows
+    s1 = "Upward estimate revisions over the past 30 days show the story is getting better, not just the price."
+    assert pbk.mentions(pbk.BY_ID["revisions_up"], s1)
+
+
+def test_negative_debt_to_equity_is_never_low_debt():
+    pat = {"id": "low_debt", "op": "le", "threshold": 100.0}
+    assert dp.check(pat, -250.0) is False and dp.check(pat, 0.0) is False
+    assert dp.check(pat, 80.0) is True and dp.check(pat, 100.0) is True and dp.check(pat, 100.1) is False
+    assert "negative equity" in dp.show_value("low_debt", -250.0)
+
+
+def test_a_broken_playbook_file_is_moved_aside_and_learned_again(day):
+    svc, _, tmp = day
+    (tmp / "pb.json").write_text('{"patterns": [ {', encoding="utf-8")
+    pb = svc.get_playbook()
+    assert pb["patterns"] and "could not be read" in pb["notice"]
+    assert (tmp / "pb.json.broken").exists() and pbk.load()["patterns"]
+    assert not list(tmp.glob("*.tmp"))   # written atomically
+
+
+def test_the_same_document_twice_counts_once(tmp_path):
+    (tmp_path / "notes.md").write_text("# A\nRSI between 40 and 50 is nice.", encoding="utf-8")
+    (tmp_path / "notes (1).md").write_text("# A\nRSI between 40 and 50 is nice.", encoding="utf-8")
+    got, skipped = pbk.load_docs(tmp_path, tmp_path / "none")
+    assert len(got) == 1 and "same text" in skipped[0]["why"]
+
+
+def test_pick_again_onto_another_stock_withdraws_the_first_idea(day, monkeypatch):
+    svc, db, _ = day
+    first = svc.run_daily_pick(mock=True, date="2026-12-01")
+    assert first["status"] == "picked" and first["idea_id"]
+    real = dp.choose
+    monkeypatch.setattr(dp, "choose", lambda scored, recent=(), **k: real(scored, set(recent) | {first["ticker"]}, **k))
+    second = svc.run_daily_pick(mock=True, force=True, date="2026-12-01")
+    assert second["ticker"] != first["ticker"]
+    status = dict(db.connect().execute("SELECT id, status FROM ideas").fetchall())
+    assert status[first["idea_id"]] == "superseded"
+    assert second["idea_id"] is None or status[second["idea_id"]] == "pending_risk"
+
+
+def test_fewer_than_two_patterns_on_is_refused_and_an_ai_playbook_is_not_dropped_silently(day):
+    svc, _, _ = day
+    pb = svc.get_playbook()
+    for p in pb["patterns"][1:]:
+        svc.set_pattern(p["id"], False)
+    with pytest.raises(ValueError, match="at least 2"):
+        svc.run_daily_pick(mock=True, date="2026-12-01")
+    pbk.save({**pbk.load(), "method": "ai", "fingerprint": "old-docs"})
+    assert "AI refinement" in svc.get_playbook()["notice"]
+
+
+def test_cli_says_skipped_and_failed_days_in_words(monkeypatch, capsys):
+    import main
+    import services as svc
+
+    monkeypatch.setattr(svc, "run_daily_pick", lambda *a, **k: {
+        "id": 7, "status": "skipped", "reused": False, "delivered": {},
+        "payload": {"pick": None, "skip_reason": "No new US trading day since the last pick.", "ranked": []}})
+    main.cmd_daily_pick(mock=True)
+    assert "No new US trading day" in capsys.readouterr().out
+    monkeypatch.setattr(svc, "run_daily_pick", lambda *a, **k: {
+        "id": None, "status": "failed", "reused": False, "delivered": None,
+        "payload": {"pick": None, "error": "Market data unavailable for 7 of 7 stocks.", "ranked": []}})
+    with pytest.raises(SystemExit, match="unavailable"):
+        main.cmd_daily_pick(mock=True)

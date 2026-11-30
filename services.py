@@ -723,6 +723,8 @@ def learn_playbook():
     new = pbk.extract_playbook(docs)
     new["fingerprint"] = pbk.fingerprint(docs)
     old = pbk.load()
+    if pbk.LOAD_ERROR:   # a bad hand edit: the file was moved aside, say so once
+        new["notice"], pbk.LOAD_ERROR = pbk.LOAD_ERROR, None
     off = {p["id"] for p in (old or {}).get("patterns", []) if not p.get("enabled", True)}
     for p in new["patterns"]:
         p["enabled"] = p["id"] not in off
@@ -730,6 +732,7 @@ def learn_playbook():
     return {**saved, "skipped": skipped}
 
 
+MIN_ACTIVE_PATTERNS = 2   # fewer switched-on patterns make the fit score meaningless (0% or 100%)
 PLAYBOOK_AI_CAP = 1.00   # US$: a refinement estimated above this is refused (raise it with max_cost)
 
 
@@ -780,7 +783,14 @@ def get_playbook():
     pb = pbk.load()
     docs, _ = pbk.load_docs()
     if not pb or pb.get("fingerprint") != pbk.fingerprint(docs):
-        return learn_playbook()
+        was_ai = bool(pb) and pb.get("method") == "ai"
+        new = learn_playbook()
+        if was_ai:   # the paid refinement was for the old documents: never drop it silently
+            new["notice"] = ("Your research documents changed, so the playbook was learned again by code. The AI "
+                             "refinement was for the old documents: run Refine with AI again if you want it.")
+            new = {**pbk.save({k: v for k, v in new.items() if k != "skipped"}, learned_at=new.get("learned_at")),
+                   "skipped": new.get("skipped", [])}
+        return new
     return pb
 
 
@@ -895,9 +905,20 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
     say = progress or (lambda m: None)
     pb = get_playbook()
     patterns = pbk.active(pb)
+    if len(patterns) < MIN_ACTIVE_PATTERNS:   # F9: 0 patterns scores everyone 0%, 1 pattern makes every match 100%
+        raise ValueError(f"Only {len(patterns)} playbook pattern(s) are switched on. The Daily pick needs at least "
+                         f"{MIN_ACTIVE_PATTERNS}: switch more on in the Playbook tab (or `python main.py playbook`).")
     tickers = _pick_universe()
     say(f"Screening {len(tickers)} stocks against {len(patterns)} patterns from your research...")
     scored = _score_universe(tickers, patterns, mock, progress)
+    failed = [s for s in scored if s.get("error")]
+    if not scored or len(failed) * 2 > len(scored):
+        # F2: a data outage is not "nothing fits your research". Nothing is saved or sent, so the next run retries.
+        why = failed[0]["error"] if failed else "no stocks to screen"
+        return {"id": None, "status": "failed", "reused": False, "ticker": None, "score": None, "delivered": None,
+                "payload": {"date": date, "pick": None, "error": f"Market data unavailable for {len(failed)} of "
+                            f"{len(scored)} stocks ({why}). Nothing was saved or sent; run again later.",
+                            "ranked": []}}
     conn = db.connect()
     since = (pd.Timestamp(date) - pd.Timedelta(days=dp.COOLDOWN_DAYS)).strftime("%Y-%m-%d")
     recent = {r[0] for r in conn.execute("SELECT ticker FROM daily_picks WHERE mock=? AND status='picked' AND "
@@ -941,6 +962,9 @@ def run_daily_pick(mock=False, send=False, force=False, progress=None, transport
                  prop.get("thesis") or f"Daily pick: fits {pick['n_matched']} research patterns.",
                  json.dumps(prop.get("evidence") or []), prop.get("risks") or "")).lastrowid
     result["idea_id"] = idea_id
+    if existing and existing.get("idea_id") and not same:   # picking again onto another stock (or no stock)
+        conn.execute("UPDATE ideas SET status='superseded' WHERE id=? AND status IN ('pending_risk', "
+                     "'pending_approval')", (existing["idea_id"],))   # withdraws the earlier, unapproved idea
     status = "skipped" if skip_reason else ("picked" if pick else "no_pick")
     # F5: the day's row is written in the same transaction as its idea, BEFORE delivery, so nothing can leave an
     # idea without its row (and a re-run reuses the row instead of paying for another analysis)

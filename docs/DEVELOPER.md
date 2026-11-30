@@ -613,7 +613,13 @@ real test.
   estimate revisions, growth, ROE, margins and P/E vs peers, debt, insider buying, analyst rating, volatility...).
 - Each pattern shows the documents and the exact sentence it came from (verbatim). A number your documents state
   ("revenue growth of at least 12%") becomes the threshold, within a safe range. Ideas no signal can test ("a durable
-  moat") are listed as *not checkable*, never guessed. It's free (code, no AI). Switch patterns on/off on the page.
+  moat") are listed as *not checkable*, never guessed. It's free (code, no AI). Switch patterns on/off on the page
+  (at least 2 must stay on).
+- A sentence counts only when it leans the rule's way: "trading *below* the 200-day average", "RSI *above 70*" or
+  "the 200-day average is useless" never support an above-the-average or RSI-cooled-off pattern; they are listed under
+  *Documents that lean the other way*. A copy of the same document counts once.
+- The playbook is learned again by itself when a document is added, removed or edited (it says so if that replaces an
+  AI refinement). A `playbook.json` that can't be read is moved to `playbook.json.broken` and learned again.
 - Optional: `python main.py playbook --ai` lets Claude read the documents (better at prose). It shows the cost first
   (about US$0.03 for the samples), refuses above US$1, and code still drops any quote that isn't word for word.
 
@@ -624,7 +630,10 @@ real test.
   and not picked in the last 5 days. If nothing qualifies, the day says **No pick today** (no forced pick).
 - The Analyst writes the full note. If it proposes a BUY, a `pending_risk` idea is created (source *Daily pick*), and
   it goes through Risk and **your approval** like every other idea. Nothing trades by itself.
-- One pick per day: running it again the same day returns the same pick (`--force` to redo it).
+- One pick per day: running it again the same day returns the same pick (`--force` to redo it; if that lands on
+  another stock, the earlier idea is marked `superseded` while it still waits for approval).
+- No new US trading day since the last pick (weekend, holiday): the day is *skipped* and nothing is sent. Market data
+  unavailable for most stocks: nothing is saved or sent, and the next run tries again (never a false "no pick").
 - Cost: free in mock mode; about **US$0.04 a day** in paper mode (the Analyst note).
 
 **3. Delivery.** The message always goes to `reports/outbox/` and the page shows it (a phone preview and the email).

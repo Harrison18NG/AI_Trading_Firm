@@ -156,7 +156,11 @@ def _call(model, system, user, max_tokens):
     import anthropic
 
     client = anthropic.Anthropic(api_key=config.ANTHROPIC_API_KEY)
+    # plain_call_options: hidden thinking must not spend the whole budget before the JSON is written
     resp = client.messages.create(model=model, max_tokens=max_tokens, system=system,
-                                  messages=[{"role": "user", "content": user}])
+                                  messages=[{"role": "user", "content": user}], **config.plain_call_options(model))
     text = "".join(b.text for b in resp.content if b.type == "text")
+    if not text.strip() or resp.stop_reason == "max_tokens":
+        raise ValueError(f"The AI reply was {'empty' if not text.strip() else 'cut off'} (stop: {resp.stop_reason}); "
+                         "nothing was saved. The cost is logged in AI spend.")
     return text, {"model": model, "input_tokens": resp.usage.input_tokens, "output_tokens": resp.usage.output_tokens}

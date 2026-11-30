@@ -11,6 +11,7 @@ catalogue of things the firm's data can actually test). Every quote is a sentenc
 document. Ideas no signal covers are listed as "not checkable", never guessed. Nothing here calls the AI.
 """
 import json
+import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -37,25 +38,26 @@ class Signal:
     unit: str = ""          # shown after numbers: "%", "" ...
     doc_range: tuple = ()   # a number a document states is used as the threshold if it falls in this range
     rule_text: str = ""     # "{t}" is replaced by the threshold
+    direction: str = ""     # "up" | "down" | "range": the way a document must lean to support it ("" = the phrase says it)
 
 
 SIGNALS = (
     Signal("above_200d", "Above the 200-day average", "trend",
            (r"200-day (moving )?average", r"long-term uptrend"), "gt", 0.0, "%",
-           rule_text="price above its 200-day moving average"),
+           rule_text="price above its 200-day moving average", direction="up"),
     Signal("outperform_spy_3m", "Beating the S&P 500 (3 months)", "momentum",
            (r"outperform(ing|s)? the s&p 500", r"stronger than the market", r"relative strength against the market"),
            "gt", 0.0, " pts", rule_text="3-month return above the S&P 500's"),
     Signal("momentum_6m", "Positive 6-month momentum", "momentum",
            (r"six-month return", r"6-month return", r"six-month momentum"), "gt", 0.0, "%",
-           rule_text="6-month return above {t}%"),
+           rule_text="6-month return above {t}%", direction="up"),
     Signal("near_52w_high", "Near its 52-week high", "momentum",
            (r"52-week high",), "ge", -10.0, "%", (-25.0, -2.0), rule_text="within {neg}% of the 52-week high"),
     Signal("pullback_50d", "Pulled back to the 50-day average", "timing",
            (r"(pulls|pulled|drifts) back (to|toward)s? the 50-day", r"pullback (to|toward)s? the 50-day"),
            "between", (-6.0, 1.0), "%", rule_text="between {lo}% and +{hi}% from the 50-day average"),
     Signal("rsi_reset", "RSI cooled off", "timing",
-           (r"\brsi\b",), "between", (35.0, 55.0), "", rule_text="RSI between {lo} and {hi}"),
+           (r"\brsi\b",), "between", (35.0, 55.0), "", rule_text="RSI between {lo} and {hi}", direction="range"),
     Signal("macd_cross", "Fresh MACD crossover", "timing",
            (r"\bmacd\b",), "true", True, rule_text="MACD crossed up in the last 10 days"),
     Signal("earnings_beats", "Beats earnings estimates", "earnings",
@@ -63,18 +65,18 @@ SIGNALS = (
            rule_text="beat rate of at least {t}%"),
     Signal("revisions_up", "Analysts raising estimates", "earnings",
            (r"estimate revisions", r"raising their numbers", r"analysts raising"), "true", True,
-           rule_text="more upward than downward estimate revisions in 30 days"),
+           rule_text="more upward than downward estimate revisions in 30 days", direction="up"),
     Signal("revenue_growth", "Revenue growing fast", "growth",
-           (r"revenue growth",), "ge", 10.0, "%", (3.0, 50.0), rule_text="revenue growth of at least {t}%"),
+           (r"revenue growth",), "ge", 10.0, "%", (3.0, 50.0), rule_text="revenue growth of at least {t}%", direction="up"),
     Signal("high_roe", "High return on equity", "quality",
-           (r"return on equity",), "ge", 15.0, "%", (5.0, 40.0), rule_text="return on equity of at least {t}%"),
+           (r"return on equity",), "ge", 15.0, "%", (5.0, 40.0), rule_text="return on equity of at least {t}%", direction="up"),
     Signal("margins_vs_peers", "Margins above peers", "quality",
            (r"operating margin above (its )?(the )?peer",), "true", True,
            rule_text="operating margin at or above the peer median"),
     Signal("pe_below_peers", "Cheaper than peers (forward P/E)", "value",
            (r"forward p/e below",), "true", True, rule_text="forward P/E below the peer median"),
     Signal("low_debt", "Low debt", "quality",
-           (r"debt-to-equity",), "le", 100.0, "%", (25.0, 200.0), rule_text="debt-to-equity of at most {t}%"),
+           (r"debt-to-equity",), "le", 100.0, "%", (25.0, 200.0), rule_text="debt-to-equity of at most {t}%", direction="down"),
     Signal("insider_buying", "Insiders buying", "sentiment",
            (r"insiders? buying", r"insider buying"), "true", True,
            rule_text="insiders net buyers over 6 months"),
@@ -82,7 +84,7 @@ SIGNALS = (
            (r"consensus buy",), "true", True, rule_text="analyst consensus Buy or Strong buy"),
     Signal("moderate_vol", "Moderate volatility", "risk",
            (r"volatility is moderate", r"volatility.{0,40}below about"), "le", 35.0, "%", (15.0, 80.0),
-           rule_text="1-year volatility of at most {t}%"),
+           rule_text="1-year volatility of at most {t}%", direction="down"),
 )
 BY_ID = {s.id: s for s in SIGNALS}
 
@@ -139,7 +141,7 @@ def load_docs(folder=None, samples=None):
                  and p.name not in SKIP_FILES) if folder.exists() else []
     use_samples = not own
     paths = sorted(p for p in samples.glob("*") if p.suffix.lower() in DOC_TYPES) if use_samples and samples.exists() else own
-    docs, skipped = [], []
+    docs, skipped, seen = [], [], {}
     for p in paths:
         text = _read(p)
         if text is None:
@@ -148,6 +150,11 @@ def load_docs(folder=None, samples=None):
         if not text.strip():
             skipped.append({"file": p.name, "why": "no text found"})
             continue
+        key = normalize(text).lower()
+        if key in seen:   # a copy ("notes (1).md", a .txt export) is not a second document
+            skipped.append({"file": p.name, "why": f"same text as {seen[key]}, counted once"})
+            continue
+        seen[key] = p.name
         m = re.search(r"^#\s+(.+)$", text, flags=re.M)
         docs.append(Doc(p.name, (m.group(1).strip() if m else p.stem.replace("-", " ").title()), text, use_samples))
     return docs, skipped
@@ -220,16 +227,92 @@ def _hit(signal, clause):
     return None
 
 
+UP = re.compile(r"\b(above|over|at least|more than|higher than|greater than|exceed(s|ing)?|rising|positive|upward|up|"
+                r"raising|strong|stronger|high|higher|beat(s|ing)?)\b")
+DOWN = re.compile(r"\b(below|under|beneath|at most|less than|lower than|falling|negative|downward|down|cut|cutting|weak|"
+                  r"weaker|low|lower|beaten-down|oversold|overbought)\b")
+_STOP = re.compile(r"\b(and|or|with|while|but)\b|,")
+
+
+def _lean(signal, clause, hit):
+    """Which way the words next to the signal lean: "up", "down" or None (nothing said). The nearest direction word
+    before the phrase wins, else the first one after it, never across "and"/"or"/a comma (another idea's words)."""
+    low = clause.lower()
+    before = low[:hit.start()]
+    cut = [m.end() for m in _STOP.finditer(before)]
+    before = before[cut[-1] if cut else 0:][-30:]
+    after = low[hit.end():hit.end() + 30]
+    stop = _STOP.search(after)
+    after = after[:stop.start()] if stop else after
+    if signal.direction == "range":   # RSI: an extreme ("oversold", "above 70") is not a cooled-off reading
+        for part in (before, after):
+            if re.search(r"oversold|overbought", part):
+                return "extreme"
+            for m in re.finditer(r"\b(above|over|below|under)\s+(\d+(?:\.\d+)?)", part):
+                if float(m.group(2)) <= 30 or float(m.group(2)) >= 70:
+                    return "extreme"
+        return None
+    words = [(m.start(), "up") for m in UP.finditer(before)] + [(m.start(), "down") for m in DOWN.finditer(before)]
+    if words:
+        return max(words)[1]
+    words = [(m.start(), "up") for m in UP.finditer(after)] + [(m.start(), "down") for m in DOWN.finditer(after)]
+    return min(words)[1] if words else None
+
+
+def _negated(clause, hit):
+    """A rejection word next to the signal ("ignore the 200-day average", "revenue growth below 5% is a red flag"),
+    not anywhere in a long sentence: "..., not just the price" does not reject the revisions it follows."""
+    low = re.sub(r"\bnot (just|only)\b", "", clause.lower())
+    if low != clause.lower():
+        hit = re.search(re.escape(hit.group(0)), low) or hit
+    before = low[:hit.start()]
+    cut = [m.end() for m in re.finditer(r",|\bwith\b|\bwhile\b|\bbut\b", before)]
+    before = before[cut[-1] if cut else 0:]
+    after = low[hit.end():]
+    stop = re.search(r",|\bwith\b|\bwhile\b|\bbut\b", after)
+    after = after[:stop.start()] if stop else after
+    return bool(NEGATION.search(before) or NEGATION.search(after[:60]))
+
+
+def stance(signal, clause):
+    """How one clause treats the signal: None (not about it), "negated", "against" (leans the other way: "below the
+    200-day average" for an above-the-average rule), "for", or "for+" (for, and says so with a direction word)."""
+    hit = _hit(signal, clause)
+    if not hit:
+        return None
+    if _negated(clause, hit):
+        return "negated"
+    if signal.direction == "range":
+        return "against" if _lean(signal, clause, hit) == "extreme" else "for"
+    if not signal.direction:
+        return "for+" if (UP.search(hit.group(0)) or DOWN.search(hit.group(0))) else "for"
+    lean = _lean(signal, clause, hit)
+    if lean is None:
+        return "for+" if UP.search(hit.group(0)) else "for"
+    return "for+" if lean == signal.direction else "against"
+
+
 def mentions(signal, sentence):
-    """True if some clause of the sentence describes the signal WITHOUT rejecting it."""
-    return any(_hit(signal, c) and not NEGATION.search(c.lower()) for c in clauses(sentence))
+    """True if some clause of the sentence describes the signal the way the rule means it (not negated, not leaning
+    the other way)."""
+    return any(stance(signal, c) in ("for", "for+") for c in clauses(sentence))
+
+
+def against(signal, sentence):
+    """True if the sentence talks about the signal only to lean the other way."""
+    st = [stance(signal, c) for c in clauses(sentence)]
+    return "against" in st and not ({"for", "for+"} & set(st))
+
+
+def touches(signal, sentence):
+    return any(_hit(signal, c) for c in clauses(sentence))
 
 
 def stated_threshold(signal, sentence):
     """A number the document states for this signal, if it is inside the signal's allowed range; else None."""
     if signal.op == "between":
         m = re.search(r"between\s+(-?\d+(?:\.\d+)?)\s*%?\s+and\s+(-?\d+(?:\.\d+)?)", sentence.lower())
-        if m:
+        if m and mentions(signal, sentence):
             lo, hi = float(m.group(1)), float(m.group(2))
             if signal.id == "rsi_reset" and 10 <= lo < hi <= 90:
                 return (lo, hi)
@@ -239,7 +322,7 @@ def stated_threshold(signal, sentence):
     lo, hi = signal.doc_range
     for c in clauses(sentence):          # only the clause that is about this signal, not a neighbour's number
         hit = _hit(signal, c)
-        if not hit or NEGATION.search(c.lower()):
+        if not hit or stance(signal, c) not in ("for", "for+"):
             continue
         nums = [(m.start(), float(m.group(1))) for m in re.finditer(r"(-?\d+(?:\.\d+)?)\s*%", c)]
         after = [v for pos, v in nums if pos >= hit.end()]
@@ -268,19 +351,27 @@ class Pattern:
 def extract_playbook(docs, min_docs=MIN_DOCS):
     """{"patterns": [...] (>= min_docs documents), "single_doc": [...] (fewer), "not_checkable": [...], "docs": [...]}.
     Pure: the same documents always give the same playbook."""
-    patterns, single = [], []
+    patterns, single, conflicting = [], [], []
     for sig in SIGNALS:
         sources, stated = [], []
         for d in docs:
-            hits = [s for s in sentences(d.text) if mentions(sig, s)]
-            if not hits:
+            sents = sentences(d.text)
+            hits = [s for s in sents if mentions(sig, s)]
+            if not hits:   # a document that only leans the other way is shown as a conflict, never as support
+                conflicting += [{"signal": sig.id, "label": sig.label, "doc": d.name, "title": d.title, "quote": s}
+                                for s in sents if against(sig, s)][:1]
                 continue
-            # the quote: a prose sentence (with a number first), which says why; a checklist line only when the
-            # document has nothing else (a checklist line tends to repeat the rule word for word)
+            # the quote: a prose sentence (with a number first) that says which way it leans and is about this
+            # signal alone; a checklist line only when the document has nothing else (it repeats the rule)
             with_num = [s for s in hits if stated_threshold(sig, s) is not None]
-            prose = [s for s in hits if not _is_bullet(d.text, s)]
-            prose_num = [s for s in prose if s in with_num]
-            quote = (prose_num or prose or with_num or hits)[0]
+
+            def rank(i_s, d=d, with_num=with_num, sig=sig):
+                i, s = i_s
+                plus = any(stance(sig, c) == "for+" for c in clauses(s))
+                others = sum(1 for o in SIGNALS if o.id != sig.id and touches(o, s))
+                return (_is_bullet(d.text, s), s not in with_num, not plus, others, i)
+
+            quote = min(enumerate(hits), key=rank)[1]
             said = stated_threshold(sig, with_num[0]) if with_num else None
             sources.append({"doc": d.name, "title": d.title, "quote": quote, "stated": said})
             if said is not None:
@@ -304,11 +395,11 @@ def extract_playbook(docs, min_docs=MIN_DOCS):
     not_checkable = []
     for d in docs:
         for b in _bullets(d.text):
-            if not any(mentions(s, b) for s in SIGNALS) and not _is_guard(b):
+            if not any(touches(s, b) for s in SIGNALS) and not _is_guard(b):
                 not_checkable.append({"doc": d.name, "title": d.title, "idea": b})
     return {"min_docs": min_docs, "docs": [{"doc": d.name, "title": d.title, "sample": d.sample} for d in docs],
             "patterns": [p.__dict__ for p in patterns], "single_doc": [p.__dict__ for p in single],
-            "not_checkable": not_checkable}
+            "not_checkable": not_checkable, "conflicting": conflicting}
 
 
 GUARD_PHRASES = (r"before earnings", r"no earnings", r"week before earnings")
@@ -326,20 +417,44 @@ def save(playbook, json_path=None, md_path=None, learned_at=None):
     json_path, md_path = json_path or PLAYBOOK_JSON, md_path or PLAYBOOK_MD
     playbook = {**playbook, "learned_at": learned_at}
     Path(json_path).parent.mkdir(parents=True, exist_ok=True)
-    Path(json_path).write_text(json.dumps(playbook, indent=1, ensure_ascii=False, default=list), encoding="utf-8")
-    Path(md_path).write_text(to_markdown(playbook), encoding="utf-8")
+    _write(json_path, json.dumps(playbook, indent=1, ensure_ascii=False, default=list))
+    _write(md_path, to_markdown(playbook))
     return playbook
 
 
+def _write(path, text):
+    """Write to a temporary file, then swap it in: a crash mid-write never leaves a half-written playbook."""
+    tmp = Path(str(path) + ".tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
+
+
+LOAD_ERROR = None   # why the last load() could not read playbook.json (shown by services.learn_playbook)
+
+
 def load(json_path=None):
+    """The saved playbook, or None. A file that can't be read (a bad hand edit) is moved aside to
+    playbook.json.broken, so the playbook is simply learned again instead of every command crashing."""
+    global LOAD_ERROR
     p = Path(json_path or PLAYBOOK_JSON)
     if not p.exists():
         return None
-    data = json.loads(p.read_text(encoding="utf-8"))
-    for pat in data.get("patterns", []):   # JSON turns (lo, hi) into a list
-        if pat["op"] == "between" and isinstance(pat["threshold"], list):
-            pat["threshold"] = tuple(pat["threshold"])
-    return data
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        for pat in data["patterns"]:
+            if not (pat["id"] and pat["label"] and isinstance(pat["sources"], list)):
+                raise ValueError("a pattern is missing its id, label or sources")
+            if pat["op"] == "between" and isinstance(pat["threshold"], list):   # JSON turns (lo, hi) into a list
+                pat["threshold"] = tuple(pat["threshold"])
+        return data
+    except (ValueError, KeyError, TypeError, AttributeError, OSError) as e:
+        LOAD_ERROR = (f"{p.name} could not be read ({type(e).__name__}: {str(e)[:80]}); it was moved to "
+                      f"{p.name}.broken and the playbook was learned again. Switch patterns off again if you had.")
+        try:
+            os.replace(p, Path(str(p) + ".broken"))
+        except OSError:
+            pass
+        return None
 
 
 def set_enabled(playbook, pattern_id, enabled):
@@ -369,6 +484,9 @@ def to_markdown(pb):
             lines.append(f"  - *{s['title']}*: \"{s['quote']}\"")
     lines += ["", "## Mentioned by only one document (not used)", ""]
     lines += [f"- {p['label']}: *{p['sources'][0]['title']}*" for p in pb["single_doc"]] or ["- none"]
+    if pb.get("conflicting"):
+        lines += ["", "## Documents that lean the other way (not counted as support)", ""]
+        lines += [f"- {c['label']}: *{c['title']}*: \"{c['quote']}\"" for c in pb["conflicting"]]
     lines += ["", "## Ideas the agent can't check on market data", ""]
     lines += [f"- \"{n['idea']}\" (*{n['title']}*)" for n in pb["not_checkable"]] or ["- none"]
     return "\n".join(lines) + "\n"

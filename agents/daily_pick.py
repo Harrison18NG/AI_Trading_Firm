@@ -82,6 +82,8 @@ def check(pattern, value):
     if value is None:
         return None
     op, t = pattern["op"], pattern["threshold"]
+    if pattern.get("id") == "low_debt" and float(value) <= 0:
+        return False   # negative debt-to-equity = negative book equity: the most indebted companies, never "low debt"
     if op == "true":
         return bool(value) is True
     v = float(value)
@@ -105,6 +107,8 @@ def show_value(pattern_id, value):
         return "no data"
     if isinstance(value, bool):
         return "yes" if value else "no"
+    if pattern_id == "low_debt" and value <= 0:
+        return f"{value:.0f}% (negative equity)"
     if pattern_id in ("rsi_reset",):
         return f"{value:.1f}"
     if pattern_id in ("earnings_beats", "revenue_growth", "high_roe", "low_debt", "moderate_vol"):
