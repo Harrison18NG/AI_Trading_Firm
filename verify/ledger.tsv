@@ -14,3 +14,5 @@ waived-config-py	waived	Reads delivery settings from .env (no logic beyond defau
 waived-db-py	waived	Schema only: the daily_picks table definition.	db.py	c920ea0ab8faaeb1				waived	2026-11-30T04:25:51Z	7f7a05c	
 waived-ui-charts-py	waived	Chart layout (two Plotly figures); no rules to state.	ui/charts.py	18d3274405aeb3cf				waived	2026-11-30T04:25:51Z	7f7a05c	
 waived-ui-daily-pick-py	waived	Display only: renders the stored pick, the reasons and previews. The rules it shows are covered by dp-matched-iff-rule and dp-choose-best-eligible.	ui/daily_pick.py	ab7d6b1604d97873				waived	2026-11-30T04:25:51Z	7f7a05c	
+waived-ui-header-py	waived	Review round 3 only added keys to the two header containers (hdr_bar, hdr_tape) so the Daily pick page can restyle them on phones; no logic changed	ui/header.py	f8214227381a00a6				waived	2026-11-30T06:19:53Z	9920c8c	
+waived-ui-theme-py	waived	Review round 3 only changed the .brand CSS so 'paper' wraps under the name instead of overlapping the chips; styling, no logic; tests/test_theme.py still checks contrast	ui/theme.py	09d35156504cd263				waived	2026-11-30T06:19:53Z	9920c8c	
