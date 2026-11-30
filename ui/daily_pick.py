@@ -27,7 +27,10 @@ CSS = """
 .dp-h { font-size: .95rem; font-weight: 700; margin: 16px 0 2px; }
 .dp-miss { margin-top: 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2); font-size: .86rem; }
 .dp-miss b { font-weight: 650; }
-.dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: nowrap; }
+.dp-miss .dp-chip { display: inline-block; margin: 4px 6px 0 0; padding: 1px 9px; border-radius: 99px; border: 1px solid var(--border); background: var(--panel); font-size: 0.86rem; white-space: normal; max-width: 100%; }
+/* one stock is the point of this page: the scrolling market tape (every other page keeps it) steps aside here */
+.st-key-hdr_tape { display: none !important; }
+[data-testid="stVerticalBlock"] > [data-testid="stLayoutWrapper"]:has(> .st-key-hdr_tape) { display: none !important; }
 @media (max-width: 640px) {
   .dp-row { flex-wrap: nowrap; gap: 12px; } .dp-ring { width: 76px; height: 76px; } .dp-ticker { font-size: 2rem; }
   .dp-hero { padding: 14px; } .dp-item { grid-template-columns: 24px 1fr; gap: 4px 10px; }
